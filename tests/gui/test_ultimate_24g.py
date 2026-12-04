@@ -63,12 +63,12 @@ def test_reads_and_adapts_the_window(u24app, mk):
     x, _y, _r = PARTS["A"][1]                                   # Xbox face layout, like the Ultimate 2
     ox, _picture, zoom = a.ctrl_spec[a.map_canvas]
     assert a.map_canvas.coords(part(a, "A")["body"])[0] == pytest.approx((x - 15 + ox) * a.s * zoom)
-    assert "Swap" not in chips(a) and "LS_Up" not in chips(a) and "P3" not in chips(a) and "TurboAuto" in chips(a)
-    assert "firmware 2.04" in a.fw_label.cget("text") and "Ultimate 2.4G receiver" in a.info_label.cget("text")
+    assert "Swap" not in chips(a) and "LS↑" not in chips(a) and "P3" not in chips(a) and "Auto" in chips(a)   # glyphs
+    assert "2.04" in a.fw_label.cget("text") and a.fw_name.cget("text") == a.model.name and "Ultimate 2.4G receiver" in a.info_label.cget("text")
     a.select_slot(1)
     assert (a.v["keys"]["P1"].get(), a.v["keys"]["Star"].get()) == ("RB", "Menu")
     b = mk(BACKUP)                                              # an Ultimate 2 afterwards: its functions come back
-    assert b.model is models.ULTIMATE2 and "LS_Up" in chips(b) and part(b, "P3") is not None
+    assert b.model is models.ULTIMATE2 and "LS↑" in chips(b) and part(b, "P3") is not None
 
 
 def test_remap_saves_the_whole_record(u24app, u24fake, monkeypatch):

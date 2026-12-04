@@ -64,7 +64,7 @@ def test_reads_and_adapts_the_window(btapp, mk):
     x, y, _r = PARTS["B"][1]                                     # A sits where the Xbox layout has B (right)
     ox, _picture, zoom = a.ctrl_spec[a.map_canvas]
     assert a.map_canvas.coords(part_xy(a, "A")["body"])[0] == pytest.approx((x - 15 + ox) * a.s * zoom)
-    assert a.v["keys"]["A"].get() == "B" and "firmware 1.02" in a.fw_label.cget("text")
+    assert a.v["keys"]["A"].get() == "B" and a.fw_label.cget("text").endswith("1.02")
     assert "Ultimate Bluetooth (config mode)" in a.info_label.cget("text")
     a.set_model(models.ULTIMATE_BT)                                            # same model again: nothing to do
     b = mk(BACKUP)                                               # an Ultimate 2 afterwards: everything comes back

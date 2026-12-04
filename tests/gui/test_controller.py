@@ -13,18 +13,20 @@ from .conftest import fire, leds_canvas, pump, px
 # ---------------------------------------------------------------- drawing
 def test_every_page_has_a_drawing(app):
     assert set(app.page_canvas) == {"home"} | {k for _t, k in catalog.SECTIONS}
-    assert set(app.ctrl) == set(app.page_canvas.values())
+    assert set(app.ctrl) == set(app.page_canvas.values()) | {app.map_back}
     modes = {page: app.ctrl[c][1] for page, c in app.page_canvas.items()}
     assert modes == {"home": "home", "buttons": "map", "leds": "leds", "sticks": "view", "triggers": "view",
-                     "rumble": "view", "gyro": "view", "profile": "view"}
+                     "rumble": "view", "gyro": "view"}
+    assert app.ctrl[app.map_back] == ({}, "back") and not app.map_back.find_all()     # no back render here
 
 
 def test_draw_controller_map_and_home_clicks(app):
     for cv, parts, mode in ((app.map_canvas, app.map_items, "map"), (app.home_canvas, app.home_items, "home")):
         assert set(parts) == set(geometry.PARTS) and app.ctrl[cv] == (parts, mode)
+    app.show("buttons")
+    fire(app, app.map_canvas, "b:Y")                                     # Buttons page: the function picker
+    assert app.sel_btn == "Y" and "Y" in app.press_t and app.page == "picker"
     app.show("home")
-    fire(app, app.map_canvas, "b:Y")
-    assert app.sel_btn == "Y" and "Y" in app.press_t and app.page == "home"
     fire(app, app.home_canvas, "b:X")
     assert app.sel_btn == "X" and "X" in app.press_t and app.page == "buttons"
     assert app.pages["buttons"].winfo_manager() == "pack"
@@ -44,7 +46,8 @@ def test_home_click_ignored_in_dinput_preview(app):
 
 def test_leds_canvas_dots_pick_target(app):
     cv = leds_canvas(app)
-    assert len(app.led_items) == len(app.ctrl) and all(len(items) == 24 for _, items in app.led_items)
+    assert len(app.led_items) == len(app.ctrl)
+    assert all(len(items) == (0 if c is app.map_back else 24) for c, items in app.led_items)
     canvas, item = app.swatches["single5"]
     assert canvas is cv
     fire(app, cv, item)
@@ -53,45 +56,59 @@ def test_leds_canvas_dots_pick_target(app):
     assert app.target_title.cget("text") == "Editando: LED 6 (personalizado)"
 
 
-def test_callouts_one_per_button_on_its_side(app):
+def test_labels_one_per_button_on_its_side(app):
     c = app.map_canvas
-    assert set(app.callout_items) == set(app.buttons) and app.callout_canvas is c
-    assert not app.home_canvas.find_withtag("callout")                  # only the Buttons page has callouts
-    for b, it in app.callout_items.items():
-        assert len(c.find_withtag(f"co:{b}")) == 3                       # box, button name, function
+    assert set(app.label_items) == set(app.buttons) and all(it["canvas"] is c for it in app.label_items.values())
+    assert not app.home_canvas.find_withtag("callout")                  # only the Buttons page has labels
+    middle = c.winfo_reqwidth() / 2
+    for b, it in app.label_items.items():
+        assert len(c.find_withtag(f"co:{b}")) == 2                       # hit box and glyph
         x = geometry.anchor(*geometry.PARTS[b][:2])[0]
-        left = c.bbox(it["box"])[2] < c.winfo_reqwidth() / 2
-        assert left == (x < geometry.WIDTH / 2), b
-    ys = [c.bbox(app.callout_items[b]["box"])[1] for b in ("LT", "LB", "L3", "Down")]
+        assert (c.coords(it["text"])[0] < middle) == (x < geometry.WIDTH / 2), b
+        line = c.coords(it["line"])
+        assert len(line) == 6 and line[1] == line[3]                    # horizontal, then straight to the button
+    ys = [c.coords(app.label_items[b]["text"])[1] for b in ("LT", "LB", "L3", "Down")]
     assert ys == sorted(ys)                                              # top to bottom like their buttons
 
 
-def test_callout_click_selects_and_shows_the_leader(app):
+def test_label_click_hover_and_press(app):
     c = app.map_canvas
+    app.show("buttons")
     fire(app, c, "co:LB")
-    assert app.sel_btn == "LB" and "LB" in app.press_t
-    it = app.callout_items["LB"]
-    assert c.itemcget(it["box"], "fill") == theme.ACCENT_DEEP and c.itemcget(it["line"], "state") == "normal"
-    other = app.callout_items["RB"]
-    assert c.itemcget(other["box"], "fill") == theme.TILE and c.itemcget(other["line"], "state") == "hidden"
+    assert app.sel_btn == "LB" and "LB" in app.press_t and app.page == "picker"
+    it = app.label_items["RB"]
+    fire(app, c, "co:RB", "<Enter>")
+    assert c.itemcget(it["text"], "fill") == theme.FG and c.itemcget(it["line"], "fill") == theme.ACCENT
+    fire(app, c, "co:RB", "<Leave>")
+    assert c.itemcget(it["text"], "fill") == theme.GLYPH and c.itemcget(it["line"], "fill") == theme.LEADER
     app.pad_down.add("RB")
-    app.paint_callouts()
-    assert c.itemcget(other["box"], "fill") == theme.ACCENT and c.itemcget(other["name"], "fill") == theme.BG
+    app.paint_labels()
+    assert c.itemcget(it["text"], "fill") == theme.FG
     app.pad_down.discard("RB")
-    app.paint_callouts()
-    assert c.itemcget(other["box"], "fill") == theme.TILE and c.itemcget(other["dot"], "state") == "hidden"
+    app.paint_labels()
+    assert c.itemcget(it["text"], "fill") == theme.GLYPH
 
 
-def test_callouts_show_the_function(eapp):
+def test_labels_show_the_function(eapp):
     c = eapp.map_canvas
     eapp.v["keys"]["Y"].set("Home")
-    eapp.v["keys"]["P2"].set("A")
-    y, pl, a = (eapp.callout_items[b] for b in ("Y", "P2", "A"))
-    assert c.itemcget(y["fn"], "text") == "Home" and c.itemcget(y["fn"], "fill") == theme.ACCENT     # remapped
-    assert c.itemcget(pl["name"], "text") == "PL" and c.itemcget(pl["fn"], "text") == "A"
-    assert c.itemcget(a["fn"], "text") == ""                             # its own function: nothing to add
+    eapp.v["keys"]["P2"].set("Up")
+    y, pl, a = (eapp.label_items[b] for b in ("Y", "P2", "A"))
+    assert c.itemcget(y["text"], "text") == "♥" and c.itemcget(y["text"], "fill") == theme.ACCENT     # remapped
+    assert c.itemcget(pl["text"], "text") == "↑" and c.itemcget(a["text"], "text") == "A"
+    eapp.v["keys"]["P4"].set("None")
+    assert c.itemcget(eapp.label_items["P4"]["text"], "text") == "N"
+    assert eapp.glyph("P1") == "PR" and eapp.glyph("LS_Up") == "LS↑" and eapp.glyph("B") == "B"
     eapp.v["keys"]["Y"].set("Y")
-    assert c.itemcget(y["fn"], "text") == ""
+    assert c.itemcget(y["text"], "fill") == theme.GLYPH
+
+
+def test_stick_ranges_follow_the_settings(eapp):
+    c = eapp.page_canvas["sticks"]
+    rings = c.find_withtag("range")
+    assert [c.type(i) for i in rings] == ["oval"] * 4                    # drawing: range outline + dead zone, per stick
+    eapp.v["sticks"]["left_start"].set(0)                                # no dead zone: its ring goes
+    assert len(c.find_withtag("range")) == 3
 
 
 @pytest.mark.parametrize("kind", [k for _, k in catalog.SECTIONS] + ["settings", "other"])
@@ -265,9 +282,11 @@ def test_apply_skin_draws_skin_colors(skinned, name):
     app.apply_skin(name)
     assert app.skin == name
     assert app.map_items is app.ctrl[app.map_canvas][0] and app.home_items is app.ctrl[app.home_canvas][0]
-    n = len(app.page_canvas)
-    assert len(app.ctrl) == n and len(app.led_items) == n and len(app._imgs) == n and len(app.led_glow) == n
+    n = len(app.page_canvas)                                             # + the empty back view
+    assert len(app.ctrl) == n + 1 and len(app.led_items) == n + 1 and len(app._imgs) == n and len(app.led_glow) == n + 1
     for c, (parts, mode) in app.ctrl.items():
+        if mode == "back":
+            continue
         for pname, p in parts.items():
             assert p["base"] == sk[geometry.ROLES.get(pname, "btn")]
             shown = (theme.SEL_FILL, theme.ACCENT, theme.ACCENT) if (mode, pname) == ("map", app.sel_btn) else p["base"]
@@ -305,7 +324,7 @@ def test_apply_skin_keeps_interaction_and_leds_swatches(skinned):
     pump(app)
     assert app.color_target == "single7" and app.v["theme"].get() == 4
     fire(app, app.map_canvas, "b:Y")                                    # redrawn parts are still clickable
-    assert app.sel_btn == "Y"
+    assert app.sel_btn == "Y" and app.page == "picker"
     fire(app, app.home_canvas, "b:X")
     assert app.sel_btn == "X" and app.page == "buttons"
     assert app.map_items["X"]["st"] == (theme.SEL_FILL, theme.ACCENT, theme.ACCENT)     # refresh_mapping restyled
@@ -333,6 +352,8 @@ def test_outline_skin_draws_strokes_only(skinned):
     app.apply_skin("line")
     sk = theme.SKINS["line"]
     for c, (parts, mode) in app.ctrl.items():
+        if mode == "back":
+            continue
         assert not [i for i in c.find_all() if c.type(i) == "image"]   # no shaded body image
         assert all(c.itemcget(p["body"], "fill") in (theme.BG, theme.SEL_FILL) for p in parts.values())
         assert not parts["A"]["extra"]                                   # no dome shading on outlines

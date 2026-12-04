@@ -46,7 +46,7 @@ def test_wireless_dinput_without_config_keeps_input_preview(monkeypatch, fake, d
         click(a, a.tiles["sticks"])
         click(a, a.home_buttons[0])
         fire(a, a.home_canvas, "b:A")
-        click(a, a.slot_btns[1])
+        click(a, a.slot_rows[1])
         for button in a.backup_buttons:
             click(a, button)
         assert a.page == "home" and a.slot == 0
@@ -96,7 +96,7 @@ def test_poll_switches_to_preview_and_retry_restores_config_controls(mk, fake, m
         assert a.v["name"].get() == "New config" and a._retry_job is None
         assert all(b.cget("state") == "normal" for b in a.home_buttons)
         click(a, a.home_buttons[0])
-        assert a.page == "buttons"
+        assert a.page == "profiles"
     finally:
         link["config"] = True
         a.pad_down.clear()
@@ -204,8 +204,8 @@ def test_preview_hover_help_and_reload(monkeypatch, fake, lang, words):
         a.preview_tip._show(tile, "stale hover", 0)
         assert not tip_text()
         tile.event_generate("<Enter>")
-        pump(a, lambda: tile.itemcget("bg", "fill") != theme.ACCENT_DEEP)
+        pump(a, lambda: tile.itemcget("bg", "fill") == theme.LINE)
         tile.event_generate("<Button-1>")
-        assert a.page == "buttons" and not tip_text()
+        assert a.page == "profiles" and not tip_text()
     finally:
         a.destroy()

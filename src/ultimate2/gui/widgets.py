@@ -140,41 +140,102 @@ def field(parent, var, width, font, s):
 
 
 class Slider(tk.Canvas):
-    """Flat slider: rounded track, accent fill, round knob; bound to an IntVar."""
+    """Flat slider in the official app's style: thin track, accent fill, white pill thumb; bound to an IntVar.
+    ``ticks`` adds a mark and a number under every step (the official vibration sliders)."""
 
-    def __init__(self, parent, var, lo, hi, s):
-        super().__init__(parent, height=int(22 * s), bg=parent["bg"], highlightthickness=0, cursor="hand2")
-        self.var, self.lo, self.hi, self.s = var, lo, hi, s
+    PAD = 9
+
+    def __init__(self, parent, var, lo, hi, s, ticks=False):
+        super().__init__(parent, height=int((34 if ticks else 22) * s), bg=parent["bg"], highlightthickness=0,
+                         cursor="hand2")
+        self.var, self.lo, self.hi, self.s, self.ticks = var, lo, hi, s, ticks
         self.bind("<Configure>", lambda e: self.draw())
         self.bind("<Button-1>", self._at)
         self.bind("<B1-Motion>", self._at)
         var.trace_add("write", lambda *_: self.draw())
 
-    def _at(self, e):
-        pad = 9 * self.s
+    def value_at(self, x):
+        pad = self.PAD * self.s
         w = max(self.winfo_width() - 2 * pad, 1)
-        v = self.lo + round(min(max(e.x - pad, 0), w) / w * (self.hi - self.lo))
+        return self.lo + round(min(max(x - pad, 0), w) / w * (self.hi - self.lo))
+
+    def x_of(self, v):
+        pad = self.PAD * self.s
+        return pad + (min(max(v, self.lo), self.hi) - self.lo) / (self.hi - self.lo) * (self.winfo_width() - 2 * pad)
+
+    def _at(self, e):
+        v = self.value_at(e.x)
         if v != self.var.get():
             self.var.set(v)
 
+    def track(self, x1, x2):
+        """Track, accent span from ``x1`` to ``x2`` and, with ``ticks``, the step marks and numbers."""
+        s, w, y = self.s, self.winfo_width(), 11 * self.s
+        pad = self.PAD * s
+        self.create_line(pad, y, w - pad, y, fill=theme.TRACK, width=3 * s, capstyle="round")
+        self.create_line(x1, y, x2, y, fill=ACCENT, width=3 * s, capstyle="round")
+        if self.ticks:
+            for v in range(self.lo, self.hi + 1):
+                x = self.x_of(v)
+                self.create_line(x, y - 4 * s, x, y + 4 * s, fill=ACCENT if x <= x2 else theme.TRACK, width=max(1, round(s)))
+                self.create_text(x, y + 15 * s, text=str(v), fill=MUTED, font=(theme.FAMILY, 8))
+
+    def thumb(self, x):
+        s, y = self.s, 11 * self.s
+        rounded(self, x - 3 * s, y - 8 * s, x + 3 * s, y + 8 * s, 3 * s, fill=FG, outline="")
+
     def draw(self):
-        s, w = self.s, self.winfo_width()
-        pad, y = 9 * s, 11 * s
         self.delete("all")
-        if w <= 2 * pad:
+        if self.winfo_width() <= 2 * self.PAD * self.s:
             return
-        f = (min(max(self.var.get(), self.lo), self.hi) - self.lo) / (self.hi - self.lo)
-        x = pad + f * (w - 2 * pad)
-        self.create_line(pad, y, w - pad, y, fill=LINE, width=4 * s, capstyle="round")
-        self.create_line(pad, y, x, y, fill=ACCENT, width=4 * s, capstyle="round")
-        self.create_oval(x - 7 * s, y - 7 * s, x + 7 * s, y + 7 * s, fill=FG, outline="")
+        x = self.x_of(self.var.get())
+        self.track(self.PAD * self.s, x)
+        self.thumb(x)
+
+
+class RangeSlider(Slider):
+    """Two thumbs on one track (start and end of a range, ``start <= end``) with their values under them, like the
+    official stick and trigger ranges. ``start_max`` / ``end_min`` keep each thumb inside the firmware's limits."""
+
+    def __init__(self, parent, start, end, lo, hi, s, fmt=str, start_max=None, end_min=None):
+        self.start, self.end, self.fmt = start, end, fmt
+        self.start_max = hi if start_max is None else start_max
+        self.end_min = lo if end_min is None else end_min
+        self.grab = None
+        super().__init__(parent, start, lo, hi, s)
+        self.configure(height=int(40 * s))
+        end.trace_add("write", lambda *_: self.draw())
+        self.bind("<ButtonRelease-1>", lambda e: setattr(self, "grab", None))
+
+    def _at(self, e):
+        v = self.value_at(e.x)
+        if self.grab is None:                       # the thumb nearest to the click moves
+            a, b = self.start.get(), self.end.get()
+            self.grab = self.start if abs(v - a) < abs(v - b) or (v < a and a == b) else self.end
+        if self.grab is self.start:
+            v = max(self.lo, min(v, self.end.get(), self.start_max))
+        else:
+            v = min(self.hi, max(v, self.start.get(), self.end_min))
+        if v != self.grab.get():
+            self.grab.set(v)
+
+    def draw(self):
+        self.delete("all")
+        if self.winfo_width() <= 2 * self.PAD * self.s:
+            return
+        s = self.s
+        xa, xb = self.x_of(self.start.get()), self.x_of(self.end.get())
+        self.track(xa, xb)
+        for x, var in ((xa, self.start), (xb, self.end)):
+            self.thumb(x)
+            self.create_text(x, 31 * s, text=self.fmt(var.get()), fill=MUTED, font=(theme.FAMILY, 9))
 
 
 class Toggle(tk.Canvas):
-    """Switch bound to a BooleanVar."""
+    """Switch bound to a BooleanVar, in the official app's colours."""
 
     def __init__(self, parent, var, s):
-        super().__init__(parent, width=int(38 * s), height=int(20 * s), bg=parent["bg"], highlightthickness=0, cursor="hand2")
+        super().__init__(parent, width=int(52 * s), height=int(24 * s), bg=parent["bg"], highlightthickness=0, cursor="hand2")
         self.var, self.s = var, s
         self.bind("<Button-1>", lambda e: var.set(not var.get()))
         var.trace_add("write", lambda *_: self.draw())
@@ -183,9 +244,9 @@ class Toggle(tk.Canvas):
     def draw(self):
         s, on = self.s, self.var.get()
         self.delete("all")
-        rounded(self, 1, 1, 37 * s, 19 * s, 9 * s, fill=theme.ACCENT_DEEP if on else TILE_HI, outline="")
-        x = 28 * s if on else 10 * s
-        self.create_oval(x - 7 * s, 3 * s, x + 7 * s, 17 * s, fill=FG if on else theme.SUBTLE, outline="")
+        rounded(self, 1, 1, 51 * s, 23 * s, 11 * s, fill=theme.ACCENT_DEEP if on else theme.SWITCH_OFF, outline="")
+        x = 39 * s if on else 13 * s
+        self.create_oval(x - 8 * s, 4 * s, x + 8 * s, 20 * s, fill=FG if on else theme.KNOB_OFF, outline="")
 
 
 class ScrollColumn(tk.Frame):
@@ -197,7 +258,7 @@ class ScrollColumn(tk.Frame):
         self.s = s
         self.view = tk.Canvas(self, bg=self["bg"], highlightthickness=0, width=width - int(10 * s))
         self.view.pack(side="left", fill="both", expand=True)
-        self.bar = tk.Canvas(self, bg=self["bg"], highlightthickness=0, width=int(6 * s))
+        self.bar = tk.Canvas(self, bg=self["bg"], highlightthickness=0, width=int(4 * s))
         self.bar.pack(side="right", fill="y")
         self.inner = tk.Frame(self.view, bg=self["bg"])
         self.win = self.view.create_window(0, 0, window=self.inner, anchor="nw")
@@ -224,10 +285,9 @@ class ScrollColumn(tk.Frame):
         h, total = self.view.winfo_height(), max(self.inner.winfo_reqheight(), 1)
         self.view.configure(scrollregion=(0, 0, 0, total), yscrollincrement=int(10 * self.s))
         self.bar.delete("all")
-        if total > h > 1:
+        if total > h > 1:                           # the official app's thin white bar
             top, bottom = self.view.yview()
-            w = int(6 * self.s)
-            rounded(self.bar, 0, top * h, w, bottom * h, w / 2, fill=LINE, outline="")
+            self.bar.create_line(2 * self.s, top * h, 2 * self.s, bottom * h, fill=FG, width=max(1, round(2 * self.s)))
 
 
 class Select(Pill):

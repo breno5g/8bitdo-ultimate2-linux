@@ -8,8 +8,13 @@ import tkinter.font as tkfont
 # palette of the official 8BitDo Ultimate Software V2 (see DESIGN.md)
 BG, TILE, TILE_HI, LINE, FG, MUTED, ACCENT, DANGER, WARN = (
     "#171717", "#262626", "#333333", "#4c4c4c", "#ffffff", "#989898", "#80d5ff", "#e94141", "#db9b34")
-SUBTLE = "#bbbbbb"               # the official app's titles: device name, tab labels
-ACCENT_DEEP = "#296785"          # filled controls: switch on, primary button, selected callout
+SUBTLE = "#bbbbbb"               # the official app's titles: device name
+ACCENT_DEEP = "#296785"          # filled controls: switch on, selected Front/Back, active profile
+TAB_FG, GLYPH, LEADER = "#b7b7b7", "#8b8b8b", "#4a4a4a"   # tab labels; Buttons page function glyphs and leaders
+ROW_FG, ROW_LINE, ROW_HOVER, DIM = "#a2a2a2", "#282828", "#454545", "#727272"   # Profiles page
+PANEL, TRACK, SWITCH_OFF, KNOB_OFF = "#232323", "#2e2e2e", "#2b2b2b", "#aaaaaa"
+STICK_DISK = "#3b5663"           # stick range disk over the render
+LINK = "#a1a1a1"                 # the home page's link icon
 BODY_FILL, SEL_FILL = "#212121", "#1f3a48"
 DISABLED_FILL = "#1c1c1c"
 CALLOUT_FILL, CALLOUT_LINE, CALLOUT_DOT = TILE, LINE, ACCENT

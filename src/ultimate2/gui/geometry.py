@@ -77,8 +77,12 @@ STICK_WELLS = [(93, 106, 32), (281, 177, 32)]
 DETAILS = [((60, 168), (36, 233), (26, 280), (34, 318)), ((380, 168), (404, 233), (414, 280), (406, 318)),
            ((84, 306), (118, 250), (136, 240), (304, 240), (322, 250), (356, 306))]
 
-CALLOUT_ROOM = 150               # Buttons page: room for the callouts on each side of the drawing
-CALLOUT_W, CALLOUT_H = 132, 22   # callout box
+CALLOUT_ROOM = 110               # Buttons page: room for the function labels on each side of the drawing
+# buttons on the back view of the Buttons page (official back render only), in label order: left column (the pad's
+# right side, seen from behind) then right column; anchor points in pixels of the official 960x740 back render
+BACK_LEFT, BACK_RIGHT = ("RB", "RT", "P4", "P1"), ("LB", "LT", "P3", "P2")
+BACK_ANCHORS = {"RB": (250, 50), "RT": (150, 95), "P4": (292, 46), "P1": (262, 335),
+                "LB": (710, 50), "LT": (810, 95), "P3": (668, 46), "P2": (698, 335)}
 
 
 def drawing(key):

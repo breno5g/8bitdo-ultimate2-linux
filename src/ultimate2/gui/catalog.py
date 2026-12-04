@@ -1,8 +1,9 @@
 """Vocabulary of the interface: sections, remap targets, gyro keys, LED colour targets, display names."""
 from .. import config
 
-SECTIONS = [("Botões", "buttons"), ("Analógicos", "sticks"), ("Gatilhos", "triggers"), ("Vibração", "rumble"),
-            ("Giroscópio", "gyro"), ("LEDs", "leds"), ("Perfil", "profile")]
+# tabs of the settings, in the official app's order (it also has Macros, not supported here)
+SECTIONS = [("Mapeamento", "buttons"), ("Analógicos", "sticks"), ("Gatilhos", "triggers"), ("Vibração", "rumble"),
+            ("RGB", "leds"), ("Movimento", "gyro")]
 
 # functions a button can be remapped to, in display order
 KEY_NAMES = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "L3", "R3", "Select", "Start", "Home", "Menu", "Screenshot",
@@ -22,6 +23,13 @@ GYRO_KEYS = {"LT": 0x4000, "RT": 0x8000, "LB": 0x400, "RB": 0x800, "L3": 0x2, "R
 LED_TARGETS = [("dyn_color", "Dinâmico · cor", 2), ("dyn_bg", "Dinâmico · fundo", 2),
                ("hot_color", "Roda · cor", 3), ("hot_bg", "Roda · fundo", 3), ("single_all", "Personalizado · todos", 4)]
 
+
+
+# short label of each function on the Buttons page and in its picker (the official app draws glyphs)
+GLYPHS = {"Up": "↑", "Down": "↓", "Left": "←", "Right": "→", "Select": "−", "Start": "+", "Home": "♥", "None": "N",
+          "TurboSingle": "Turbo", "TurboAuto": "Auto", "Screenshot": "Captura",
+          **{f"{s}_{d}": f"{s}{a}" for s in ("LS", "RS") for d, a in (("Up", "↑"), ("Down", "↓"), ("Left", "←"),
+                                                                    ("Right", "→"))}}
 
 
 def sections(model):

@@ -6,7 +6,7 @@ import pytest
 from ultimate2 import config, device, discovery, protocol
 from ultimate2.gui import theme
 
-from .conftest import BACKUP, badge, cfg_with, pump, slot_states
+from .conftest import BACKUP, active_row, badge, cfg_with, pump, slot_states
 
 
 def saved(a):
@@ -21,7 +21,7 @@ def test_set_status_and_connected(app):
     c = app.pill
     arcs = lambda: {c.itemcget(i, "outline") for i in c.find_all() if c.type(i) == "arc"}
     app.set_connected(("1.10", 80))
-    assert badge(app) == ("1.10", False) and arcs() == {theme.ACCENT}
+    assert badge(app) == ("1.10", False) and arcs() == {theme.LINK}
     assert c.itemcget(c.find_withtag("battery")[0], "text") == "80%"
     fills = lambda: [c.itemcget(i, "fill") for i in c.find_all() if c.type(i) == "rectangle"]
     app.set_connected(("1.10", 10))                          # low battery: red level
@@ -31,7 +31,7 @@ def test_set_status_and_connected(app):
     app.set_connected(("1.10", None))                        # battery unknown: Wi-Fi and firmware only
     assert not c.find_withtag("battery") and badge(app) == ("1.10", False)
     app.set_connected(None)                                  # not answering: grey Wi-Fi with a red X
-    assert badge(app) == (None, True) and arcs() == {theme.MUTED}
+    assert badge(app) == (None, True) and arcs() == {theme.LINE}
     app.set_connected(False)                                 # still looking: grey, no X
     assert badge(app) == (None, False)
 
@@ -273,7 +273,7 @@ def test_poll_follows_active_slot(eapp, fake):
     eapp.poll()
     assert eapp.busy and eapp.status.cget("text") != ""     # quiet: no status change of its own
     pump(eapp)
-    assert eapp.active_slot == 1 and "●" in eapp.slot_btns[1].text
+    assert eapp.active_slot == 1 and active_row(eapp) == 1
     assert slot_states(eapp)[0] == "pack"                    # slot 0 is edited, slot 1 active: banner shown
     eapp.poll()                                              # unchanged: nothing to refresh
     pump(eapp)

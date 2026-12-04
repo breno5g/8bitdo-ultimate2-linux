@@ -15,9 +15,9 @@ src/ultimate2/
     ├── catalog.py      UI vocabulary: sections, remap targets, gyro keys, LED colour targets
     ├── geometry.py     controller drawing coordinates (parts, LED rings), callout sizes, hit testing
     ├── drawing.py      rounded shapes, gradient fill, colour maths, LED effect preview
-    ├── widgets.py      Pill, panel, field, Slider, Toggle, ScrollColumn, ColorPicker
-    ├── controller.py   ControllerView mixin: official render or vector drawing, Buttons page callouts, animation
-    ├── pages.py        Pages mixin: layout helpers, home, settings header + tab bar, section pages, navigation
+    ├── widgets.py      Pill, panel, field, Slider, RangeSlider, Toggle, ScrollColumn, ColorPicker
+    ├── controller.py   ControllerView mixin: official render or vector drawing, Mapping labels, stick/trigger overlays, animation
+    ├── pages.py        Pages mixin: home, Profiles, Firmware, settings header + tabs, settings pages, picker, gear dialog
     ├── editor.py       Editor mixin: config dict <-> Tk variables, LED colour targets
     ├── sync.py         DeviceSync mixin: worker-thread I/O, auto-save, polling, theme, backups
     ├── live_input.py   PadInput mixin: joystick reader thread

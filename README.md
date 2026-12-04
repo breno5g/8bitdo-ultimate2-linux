@@ -6,9 +6,9 @@ for Windows/macOS. It talks to the controller directly over `/dev/hidraw`. You g
 
 *Português:* [veja o resumo em português](#português).
 
-![u2gui home screen: device name, live controller view and the Customise / Profile buttons](docs/screenshots/home.png)
+![u2gui home screen: device name, live controller view and the Profiles / Firmware buttons](docs/screenshots/home.png)
 
-| Button remapping | LED rings and colour wheel |
+| Button mapping | RGB: LED rings and colour wheel |
 |---|---|
 | ![Buttons page](docs/screenshots/buttons.png) | ![LEDs page](docs/screenshots/leds.png) |
 
@@ -143,22 +143,23 @@ Build the `.deb` yourself with `./packaging/build-deb.sh` (output in `dist/`).
 u2gui
 ```
 
-The layout follows the official app: a home page with your controller, then the settings with a tab bar.
+The layout and the flow follow the official app: home → **Profiles** → the settings of a profile.
 
-- **Home**: your controller, live (buttons light up when you press them). **Customise** opens the settings;
-  **Profile** opens the profile page.
-- **Settings header**: the back square, the **profiles P1–P3** (● marks the profile the controller is currently
-  using; switch profiles with the controller's profile button) and the tabs. A banner warns you when you edit a
-  profile that is not active.
-- **Buttons**: a callout per button around the controller shows its current function; click a callout or the
-  button itself, then choose its new function.
-- **Sticks, Triggers, Rumble, Gyroscope**: the controller on the left (it shows the sticks and buttons live), the
-  settings on the right.
-- **LEDs**: pick the active theme, then click what to colour (theme colours, all custom LEDs, or a single LED on
-  the controller) and use the colour wheel.
-- **Profile** page: profile name and state, **Backup / Restore backup** of the whole configuration, and the
-  **interface language** (English or Brazilian Portuguese). The first run follows the system language; picking
-  another one (here or in the selector in the status line) restarts the window in it.
+- **Home**: your controller, live (buttons light up when you press them), with **Profiles** and **Firmware**.
+- **Profiles**: the controller's three profile slots. The blue icon marks the one the controller is using (switch
+  profiles with the controller's profile button). Click a slot to configure it; its **•••** menu renames it, turns
+  its custom profile on or off, or restores its defaults. **Back up / Restore backup** save and restore the whole
+  configuration.
+- **Settings of a profile**: tabs **Mapping, Sticks, Triggers, Vibration, RGB, Motion**, with the settings on the
+  left and the controller on the right. A banner warns you when you edit a profile that is not active.
+  - **Mapping**: the current function of every button beside it (front and back views); click one, or the button
+    itself, and pick its new function.
+  - **Sticks / Triggers**: a two-thumb range each (dead zone and end), plus the invert and swap switches.
+  - **RGB**: pick the active theme, then click what to colour (theme colours, all custom LEDs, or a single LED on
+    the controller) and use the colour wheel.
+- **Firmware**: the firmware version and the device. Firmware updates are left to the official app.
+- The **gear** opens the settings: **interface language** (English or Brazilian Portuguese; the first run follows
+  the system language, a new choice restarts the window) and the drawing's colour.
 - Changes are saved automatically.
 
 #### Official controller pictures
@@ -257,9 +258,9 @@ de LEDs com roda de cores.
 - **Usar**: `u2gui`. As mudanças são salvas sozinhas. As cores ficam por perfil, então ative o perfil no botão de
   perfil do controle (o ● mostra qual está ativo).
 - **Idioma**: a interface está disponível em inglês e português do Brasil. Ela segue o idioma do sistema e dá para
-  trocar no seletor da linha de status ou na página Perfil (a janela reinicia no novo idioma).
-- **Visual do app oficial**: a interface segue o layout do *Ultimate Software V2* (tela inicial com o controle,
-  abas de configuração). Se o app oficial estiver instalado no Wine, o `u2gui` usa as fotos do controle dessa cópia
-  (precisa do Pillow); sem ele, desenha o controle.
+  trocar na engrenagem (a janela reinicia no novo idioma).
+- **Visual do app oficial**: a interface segue o layout e o fluxo do *Ultimate Software V2* (Início → Perfis →
+  abas Mapeamento, Analógicos, Gatilhos, Vibração, RGB, Movimento). Se o app oficial estiver instalado no Wine, o
+  `u2gui` usa as fotos do controle dessa cópia (precisa do Pillow); sem ele, desenha o controle.
 - **Backup**: `u2ctl backup arquivo.bin` / `u2ctl restore arquivo.bin`.
 - Sem vínculo com a 8BitDo. O protocolo foi obtido por engenharia reversa para interoperabilidade.

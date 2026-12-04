@@ -8,10 +8,10 @@ import pytest
 
 from ultimate2.gui import app as app_mod, catalog, i18n, theme, widgets
 
-from .conftest import click, make_app, texts, walk
+from .conftest import make_app, texts, walk
 
 GUI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "ultimate2", "gui")
-NEUTRAL = {"LT", "LB", "RT", "RB", "L4", "R4", "D-pad", "LEDs"}      # constant labels that read the same in English
+NEUTRAL = {"LT", "LB", "RT", "RB", "L4", "R4", "D-pad", "LEDs", "RGB"}      # constant labels that read the same in English
 
 
 # ---------------------------------------------------------------- detection and lookup
@@ -91,27 +91,30 @@ def test_settings_roundtrip_missing_and_broken(settings_file, monkeypatch, tmp_p
     assert app_mod.load_settings() == {}
 
 
-# ---------------------------------------------------------------- language chips and restart
-def _chip(app, text):
-    return next(w for w in walk(app.pages["profile"]) if isinstance(w, widgets.Pill) and w.text == text)
+# ---------------------------------------------------------------- language selector and restart
+def _select(app):
+    return next(w for w in walk(app.dialog) if isinstance(w, widgets.Select) and w.var is app.lang_pick)
 
 
-def test_language_chips_show_both_languages_untranslated(app):
-    assert {_chip(app, n).text for n in i18n.LANGS.values()} == {"Português (Brasil)", "English"}
-    assert app.lang_var.get() == "pt"
+def test_language_select_shows_both_languages_untranslated(app):
+    sel = _select(app)
+    assert set(sel.labels.values()) == {"Português (Brasil)", "English"} and app.lang_pick.get() == "pt"
 
 
 def test_choosing_a_language_saves_and_restarts(app, settings_file, monkeypatch):
     app_mod.save_settings({"skin": "x"})
     destroyed = []
     monkeypatch.setattr(app, "destroy", lambda: destroyed.append(1))
-    click(app, _chip(app, "Português (Brasil)"))        # same language: nothing happens
+    sel = _select(app)
+    sel.menu.invoke(0)                                  # same language: nothing happens
+    app.update()
     assert not destroyed and not app.restart and app_mod.load_settings() == {"skin": "x"}
-    click(app, _chip(app, "English"))
+    sel.menu.invoke(1)
+    app.update()
     assert destroyed == [1] and app.restart is True
     assert app_mod.load_settings() == {"skin": "x", "lang": "en"}
     app.restart = False
-    app.lang_var.set("pt")
+    app.lang_pick.set("pt")
 
 
 def test_main_restarts_once_then_exits(monkeypatch):
@@ -147,7 +150,7 @@ def test_startup_language(monkeypatch, saved, env, expected):
         app_mod.save_settings({"lang": saved})
     a = make_app(monkeypatch)
     try:
-        assert i18n.LANG == expected and a.lang_var.get() == expected
+        assert i18n.LANG == expected and a.lang_pick.get() == expected
     finally:
         a.destroy()
 
@@ -157,28 +160,20 @@ def test_app_in_english_shows_english_texts(monkeypatch):
     a = make_app(monkeypatch)
     try:
         labels = {w.text for w in walk(a) if isinstance(w, widgets.Pill)}
-        assert {"Reload", "Restore backup", "Backup", "P1", "P2", "Edit the active profile"} <= labels
+        assert {"Reload", "Restore backup", "Back up", "Front", "Back", "Edit the active profile"} <= labels
         tabs = [t for w in a.tiles.values() for t in texts(w)]
-        assert {"Buttons", "Sticks", "Triggers", "Gyroscope", "Profile"} <= set(tabs)
-        assert {"Customise", "Profile"} <= {t for b in a.home_buttons for t in texts(b)}
-        assert "Back" in texts(a.back_btn) and "Reset all buttons" in labels
-        titles = [w.cget("text") for p in a.pages.values() for w in walk(p) if w.winfo_class() == "Label"]
-        assert "Interface language" in titles and "Selected profile" in titles and "Theme active on the controller" in titles
+        assert tabs == ["Mapping", "Sticks", "Triggers", "Vibration", "RGB", "Motion"]
+        assert {"Profiles", "Firmware"} == {t for b in a.home_buttons for t in texts(b)}
+        assert "Profiles" in texts(a.back_btn) and "Reset all buttons" in labels
+        titles = [w.cget("text") for w in walk(a) if w.winfo_class() == "Label"]
+        assert {"Language", "Current profile:", "Profiles on the controller", "Map motion sensing to:"} <= set(titles)
         a.set_status(i18n._("Alterações pendentes…"))
         assert a.status.cget("text") == "Pending changes…"
     finally:
         a.destroy()
 
 
-def test_footer_selector_left_of_reload_switches_language(app, settings_file, monkeypatch):
+def test_status_line_holds_the_status_and_reload(app):
     foot = app.status.master
-    order = [getattr(w, "text", None) for w in foot.pack_slaves()]
-    assert foot.pack_slaves()[0] is app.fw_label                            # firmware in the corner, rightmost
-    assert order[1:3] == ["Recarregar", "Português (Brasil)  ▾"]            # packed right to left
-    destroyed = []
-    monkeypatch.setattr(app, "destroy", lambda: destroyed.append(1))
-    foot.pack_slaves()[2].menu.invoke(1)
-    app.update()
-    assert destroyed == [1] and app.restart is True and app_mod.load_settings() == {"lang": "en"}
-    app.restart = False
-    app.lang_pick.set("pt")
+    assert [getattr(w, "text", None) for w in foot.pack_slaves()] == ["Recarregar", None]   # packed right to left
+    assert foot.pack_slaves()[1] is app.status

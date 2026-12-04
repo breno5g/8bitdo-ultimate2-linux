@@ -46,18 +46,22 @@ def main(out, lang="en"):
     fake = FakeController(cfg=demo_config()).install(Patch)
     app = app_mod.App()
     app.geometry("+0+0")
-    pages = ["home"] + [key for _t, key in catalog.sections(app.model)]
+    steps = [(p, lambda p=p: app.show(p)) for p in ["home", "profiles", "firmware"]]
+    steps += [(key, lambda key=key: app.show(key)) for _t, key in catalog.sections(app.model)]
+    steps += [("buttons-back", lambda: (app.show("buttons"), app.map_view("back"))),
+              ("picker", lambda: (app.map_view("front"), app.open_picker("A"))),
+              ("settings", lambda: (app.show("home"), app.open_settings()))]
 
     def shoot(i=0):
         if i:
             x, y = app.winfo_rootx(), app.winfo_rooty()
             ImageGrab.grab(bbox=(x, y, x + app.winfo_width(), y + app.winfo_height()),
-                           xdisplay=os.environ["DISPLAY"]).save(os.path.join(out, f"{pages[i - 1]}.png"))
-            print(pages[i - 1], flush=True)
-        if i == len(pages):
+                           xdisplay=os.environ["DISPLAY"]).save(os.path.join(out, f"{steps[i - 1][0]}.png"))
+            print(steps[i - 1][0], flush=True)
+        if i == len(steps):
             app.destroy()
             return
-        app.show(pages[i])
+        steps[i][1]()
         app.after(700, shoot, i + 1)
 
     app.after(2500, shoot)

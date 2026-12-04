@@ -18,7 +18,7 @@ from .live_input import PadInput
 from .pages import Pages
 from .sync import DeviceSync
 from .theme import BG, DANGER, DEFAULT_SKIN, EDITION_SKINS, FG, MUTED, SKINS, TILE, WARN
-from .widgets import Pill, Select, Tooltip, panel
+from .widgets import Pill, Tooltip, panel
 
 SETTINGS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "ultimate2", "gui.json")
 
@@ -75,7 +75,8 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
         self.ctrl_spec = {}      # canvas -> (ox, picture, zoom) it was drawn with (redrawn by apply_skin)
         self.page_canvas = {}    # page -> its controller canvas (the one animate() updates)
         self.pictures = official.pictures()   # renders of the official app, when it is installed
-        self._photos = {}        # (picture, zoom) -> (PhotoImage, dx, dy)
+        self._photos = {}        # (picture, zoom) -> placed render; ("disk", r) -> stick range disk
+        self.label_items = {}    # button -> its function label on the Buttons page
         self.page = "home"
         self.pad_down = set()    # buttons currently held on the real controller
         self.pad_axes = {}       # js axis number -> value
@@ -131,16 +132,17 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
         self.model = model
         self.title(f"8BitDo {model.short_name} — Linux")
         self.home_title.configure(text=model.name)
+        self.fw_name.configure(text=model.name)
         keep = {k for _t, k in sections(model)}
         for t in self.tiles.values():
             t.pack_forget()
         for _t, k in SECTIONS:
             if k in keep:
-                self.tiles[k].pack(side="left", padx=int(5 * self.s))
+                self.tiles[k].pack(side="left")
         if not model.xinput_rumble:
             self.xr_card.pack_forget()
         else:
-            self.xr_card.pack(side="left", fill="both", expand=True, padx=int(6 * self.s), pady=int(6 * self.s))
+            self.xr_card.pack(fill="x", pady=(int(4 * self.s), int(12 * self.s)))
         self.map_help.configure(text=self.map_help_text())
         self.build_map_chips()
         if self.sel_btn not in self.buttons:
@@ -246,39 +248,36 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
                  bg=TILE, fg=WARN, font=theme.font(9), anchor="w", justify="left",
                  wraplength=int(900 * s)).pack(side="left", fill="x", expand=True)
 
-        foot = tk.Frame(self, bg=BG)
-        foot.pack(side="bottom", fill="x", padx=int(24 * s), pady=(0, int(10 * s)))
-        self.fw_label = tk.Label(foot, text="", bg=BG, fg=MUTED, font=theme.font(8))      # bottom-right corner
-        self.fw_label.pack(side="right", padx=(int(10 * s), 0))
+        foot = tk.Frame(self, bg=BG)                       # status line (errors, progress) and Reload
+        foot.pack(side="bottom", fill="x", padx=int(60 * s), pady=(0, int(8 * s)))
         self.reload_btn = Pill(foot, _("Recarregar"), s, cmd=self.read_device, fill=BG, fg=MUTED, hover=TILE,
                                font=theme.font(9), radius=6, padx=10, pady=3)
         self.reload_btn.pack(side="right")
-        self.lang_pick = tk.StringVar(value=i18n.LANG)                 # language selector, left of Reload
-        Select(foot, self.lang_pick, list(i18n.LANGS.items()), s, fill=BG, fg=MUTED, hover=TILE, font=theme.font(9),
-               radius=6, padx=10, pady=3).pack(side="right", padx=int(4 * s))
-        self.lang_pick.trace_add("write", lambda *_a: self.set_lang(self.lang_pick.get()))
         self.status = tk.Label(foot, text="", bg=BG, fg=MUTED, anchor="w", font=theme.font(9))
         self.status.pack(side="left", fill="x", expand=True)
 
         body = tk.Frame(self, bg=BG)
         body.pack(fill="both", expand=True)
-        self.pages = {"home": self._p_home(body)}
+        self.pages = {"home": self._p_home(body), "profiles": self._p_profiles(body), "firmware": self._p_firmware(body),
+                      "picker": self._p_picker(body)}
         self.settings = tk.Frame(body, bg=BG)
         self._settings_head(self.settings)
         builders = {"buttons": self._p_buttons, "sticks": self._p_sticks, "triggers": self._p_triggers,
-                    "rumble": self._p_rumble, "gyro": self._p_gyro, "leds": self._p_leds, "profile": self._p_profile}
+                    "rumble": self._p_rumble, "gyro": self._p_gyro, "leds": self._p_leds}
         for _title, key in SECTIONS:
             page = tk.Frame(self.settings, bg=BG)
             builders[key](page)
             self.pages[key] = page
+        self._settings_dialog()
+        self.set_connected(False)                   # the badge (home) and the firmware line (Firmware page)
         self.preview_tip = Tooltip(self, s, enabled=lambda: self.preview_only)
         for widget in self.home_buttons:            # the settings are out of reach: the app stays on the home page
             self.preview_tip.bind(widget, _("Não é possível editar as configurações no DInput sem fio.") + " " + reconnect)
         self.preview_tip.bind(self.home_canvas, _("Teste os botões e analógicos aqui.") + " " + reconnect)
         for var in self.v["keys"].values():
             var.trace_add("write", lambda *_: self.refresh_mapping())
-        self.v["name"].trace_add("write", lambda *_: self.slot_name.configure(
-            text=self.v["name"].get() or _("Perfil {}").format(self.slot + 1)))
+        self.v["name"].trace_add("write", lambda *_: (self.slot_name.configure(
+            text=self.v["name"].get() or _("Perfil {}").format(self.slot + 1)), self.paint_slots()))
         self._watch()
         self.select_slot(0, gather=False)
         self.show("home")

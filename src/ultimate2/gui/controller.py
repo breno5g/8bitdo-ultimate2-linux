@@ -3,17 +3,21 @@ per-frame animation and the section icons."""
 import time
 
 from . import theme
-from .catalog import DISPLAY
+from .catalog import DISPLAY, GLYPHS
 from .drawing import gradient_fill, led_frame, mix, rounded, rr_points, set_color, smooth_outline, stadium
-from .geometry import (BEHIND, BODY, CALLOUT_H, CALLOUT_W, DECOR, DECOR_SQUARE, DETAILS, DPAD_ARM, DPAD_CENTER,
-                       DPAD_CROSS, DPAD_HALF, HEART, HEART_PX, HEIGHT, ROLES, STICK_WELLS, WIDTH, anchor, drawing, inside)
+from .geometry import (BACK_ANCHORS, BACK_LEFT, BACK_RIGHT, BEHIND, BODY, DECOR, DECOR_SQUARE, DETAILS, DPAD_ARM,
+                       DPAD_CENTER, DPAD_CROSS, DPAD_HALF, HEART, HEART_PX, HEIGHT, ROLES, STICK_WELLS, WIDTH, anchor,
+                       drawing, inside)
 from .i18n import _
-from .theme import ACCENT, ACCENT_DEEP, BG, BODY_FILL, FG, LINE, SEL_FILL, SKINS, SUBTLE, TILE
+from .theme import ACCENT, BG, BODY_FILL, FG, SEL_FILL, SKINS
 
 # official renders posed like the traced drawing (front view): the drawing's parts are laid over them
 FRONT_PICTURES = ("home", "front", "sticks", "rumble", "leds")
-# parts the front render does not show: only reachable through the Buttons page callouts
-PHOTO_HIDDEN = ("LT", "RT", "P3", "P4")
+# parts the front render does not show (the back view of the Buttons page has them)
+PHOTO_HIDDEN = ("LT", "RT", "P1", "P2", "P3", "P4")
+BACK_BUTTONS = BACK_LEFT + BACK_RIGHT
+# not labelled on the front render (Home and Star, like the official app; they stay clickable on it)
+UNLABELLED = BACK_BUTTONS + ("Home", "Star")
 
 
 class ControllerView:
@@ -32,19 +36,43 @@ class ControllerView:
         """
         self.ctrl_spec[c] = (ox, picture, zoom)
         photo = self.photo(picture, zoom)
-        if photo is None:
+        if mode == "back":                                  # Buttons page, back view: official back render only
+            parts = {}
+            self.led_items.append((c, []))
+            self.led_glow[c] = []
+            if photo:
+                c.create_image(ox * self.s * zoom + photo["dx"], photo["dy"], image=photo["img"], anchor="nw",
+                               tags="photo")
+                self.labels(c, zoom, [(BACK_LEFT, BACK_RIGHT)], lambda b: self.render_point(c, photo, *BACK_ANCHORS[b]))
+        elif photo is None:
             parts = self._draw_vector(c, mode, ox, zoom)
         else:
             parts = self._draw_photo(c, mode, ox, zoom, picture, photo)
         if mode == "map":
-            self.callouts(c, ox, zoom, parts)
+            PARTS, _rings = drawing(self.model.key)
+            shown = [b for b in self.buttons if photo is None or b not in UNLABELLED]
+            spots = {b: anchor(*PARTS[b][:2]) for b in shown}
+            left = sorted((b for b in shown if spots[b][0] < WIDTH / 2), key=lambda b: spots[b][1])
+            right = sorted((b for b in shown if spots[b][0] >= WIDTH / 2), key=lambda b: spots[b][1])
+            s = self.s * zoom
+            self.labels(c, zoom, [(left, right)], lambda b: ((spots[b][0] + ox) * s, spots[b][1] * s))
+        if picture == "sticks":
+            self.stick_ranges(c)
+        elif picture == "triggers" and photo:
+            self.trigger_arcs(c, photo)
         self.ctrl[c] = (parts, mode)
         return parts
 
+    def render_point(self, c, photo, x, y):
+        """Canvas point of pixel ``(x, y)`` of an official render drawn on ``c``."""
+        ox, _picture, zoom = self.ctrl_spec[c]
+        return ox * self.s * zoom + photo["ax"] + x * photo["f"], photo["ay"] + y * photo["f"]
+
     def photo(self, picture, zoom):
-        """``(PhotoImage, dx, dy)`` of an official render sized for the drawing at ``zoom``, or None (no render, not
-        the Ultimate 2, or no Pillow). Front views are placed so the traced drawing's outline lands on them; other
-        views are fitted in the drawing's box."""
+        """An official render sized for the drawing at ``zoom``, or None (no render, not the Ultimate 2, or no
+        Pillow): ``img`` (PhotoImage) drawn at ``(dx, dy)``, and the transform of the render's own pixels, canvas =
+        ``(ax + x * f, ay + y * f)``. Front views are placed so the traced drawing's outline lands on them; other
+        views are fitted in the drawing's box (the top view sits low, with room for the trigger arcs above it)."""
         path = self.pictures.get(picture) if picture and self.model.key == "ultimate2" else None
         if path is None:
             return None
@@ -60,20 +88,22 @@ class ControllerView:
             if picture in FRONT_PICTURES:
                 f = WIDTH * s / (x1 - x0)
                 dx, dy = -x0 * f, 18 * s - y0 * f        # the drawing's outline starts 18 units down
+                ax, ay = dx, dy
             else:
                 im = im.crop((x0, y0, x1, y1))
                 f = min(WIDTH * s / im.width, (HEIGHT - 10) * s / im.height)
-                dx, dy = (WIDTH * s - im.width * f) / 2, (HEIGHT * s - im.height * f) / 2
+                dx = (WIDTH * s - im.width * f) / 2
+                dy = (HEIGHT - 16) * s - im.height * f if picture == "triggers" else (HEIGHT * s - im.height * f) / 2
+                ax, ay = dx - x0 * f, dy - y0 * f
             im = im.resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.LANCZOS)
-            self._photos[key] = (ImageTk.PhotoImage(im, master=self), dx, dy)
+            self._photos[key] = dict(img=ImageTk.PhotoImage(im, master=self), dx=dx, dy=dy, ax=ax, ay=ay, f=f)
         return self._photos[key]
 
     def _draw_photo(self, c, mode, ox, zoom, picture, photo):
-        """Official render with the interactive layer on top: invisible parts that light up when pressed or
-        selected, the back paddles (not on the front render) as chips, and the LED rings."""
+        """Official render with the interactive layer on top: invisible parts that light up when pressed, and the
+        LED rings."""
         s = self.s * zoom
-        img, dx, dy = photo
-        c.create_image(ox * s + dx, dy, image=img, anchor="nw", tags="photo")
+        c.create_image(ox * s + photo["dx"], photo["dy"], image=photo["img"], anchor="nw", tags="photo")
         self.led_glow[c] = []
         if picture not in FRONT_PICTURES:
             self.led_items.append((c, []))
@@ -93,11 +123,10 @@ class ControllerView:
                     leds.append(item)
         self.led_items.append((c, leds))
         parts = {}
-        for name, (shape, xy, label) in PARTS.items():
-            chip = shape == "rrect"                         # back paddles: drawn, the render shows the front
-            if name in PHOTO_HIDDEN or chip and mode not in ("map", "home"):
+        for name, (shape, xy, _label) in PARTS.items():
+            if name in PHOTO_HIDDEN:
                 continue
-            base = (TILE, LINE, SUBTLE) if chip else ("", "", "")
+            base = ("", "", "")
             tag = f"b:{name}"
             if shape == "circle":
                 x, y, r = xy
@@ -105,24 +134,19 @@ class ControllerView:
                 glow = c.create_oval(box, outline="", width=w, state="hidden")
                 part = c.create_oval(box, fill="", outline="", width=w, tags=tag)
                 pts = None
-            elif shape == "poly":
+            else:                                           # polygons: bumpers and d-pad arms
                 pts = P(*[v for pt in xy[0] for v in pt])
                 box = (min(pts[::2]), min(pts[1::2]), max(pts[::2]), max(pts[1::2]))
                 glow = c.create_polygon(pts, smooth=True, fill="", outline="", width=w, state="hidden")
                 part = c.create_polygon(pts, smooth=True, fill="", outline="", width=w, tags=tag)
-            else:
-                box, pts = P(*xy), None
-                glow = c.create_polygon(rr_points(*box, 6 * s), smooth=True, fill="", outline="", width=w, state="hidden")
-                part = rounded(c, *box, (box[3] - box[1]) / 2, fill=base[0], outline=base[1], width=1, tags=tag)
             cx, cy = (v * s for v in anchor(shape, xy))
             cx += ox * s
-            text = c.create_text(cx, cy, text=label, fill=base[2], font=theme.font(7, "bold"), tags=tag) if chip else None
             bx, by = (cx + 14 * s, cy - 6 * s) if shape == "poly" else (box[2], box[1])
             badge = c.create_oval(bx - 3 * s, by - 3 * s, bx + 3 * s, by + 3 * s, fill=ACCENT, outline=BG, state="hidden")
             extra = []
             if name in ("L3", "R3") and mode == "view":     # position dot: the stick test of the Sticks page
                 extra = [c.create_oval(cx - 4 * s, cy - 4 * s, cx + 4 * s, cy + 4 * s, fill=ACCENT, outline=BG, tags=tag)]
-            parts[name] = dict(body=part, text=text, icon=[], glow=glow, badge=badge, extra=extra, box=box, shape=shape,
+            parts[name] = dict(body=part, text=None, icon=[], glow=glow, badge=badge, extra=extra, box=box, shape=shape,
                                off=(0.0, 0.0), st=None, glowing=False, base=base, pts=pts, photo=True)
             if mode in ("map", "home"):
                 c.tag_bind(tag, "<Button-1>", lambda e, n=name: self.part_clicked(n, mode))
@@ -144,13 +168,16 @@ class ControllerView:
                 return self.part_clicked(name, mode)
 
     def part_clicked(self, name, mode):
-        """A part of a home or Buttons page drawing was clicked: select it (home: and open the Buttons page)."""
+        """A part of a home or Buttons page drawing was clicked: the home page opens the Buttons page, the Buttons
+        page the function picker of that button."""
         if mode == "home" and self.preview_only:
             return
         self.flash(name)
-        self.select_button(name)
         if mode == "home":
+            self.select_button(name)
             self.show("buttons")
+        else:
+            self.open_picker(name)
 
     def _draw_vector(self, c, mode, ox, zoom):
         s, sk = self.s * zoom, SKINS[self.skin]
@@ -295,61 +322,107 @@ class ControllerView:
         for pts in DETAILS:
             c.create_line(P(*[v for pt in pts for v in pt]), fill=g, width=w, smooth=True, capstyle="round")
 
-    def callouts(self, c, ox, zoom, parts):
-        """Buttons page: one callout per button on the side of the drawing it sits on, with its current function
-        and a leader to it, in the style of the official app's mapping page. Clicking one selects the button."""
-        s = self.s * zoom
-        PARTS, _rings = drawing(self.model.key)
-        spots = {b: anchor(PARTS[b][0], PARTS[b][1]) for b in self.buttons}
-        sides = {"l": sorted((b for b in spots if spots[b][0] < WIDTH / 2), key=lambda b: spots[b][1]),
-                 "r": sorted((b for b in spots if spots[b][0] >= WIDTH / 2), key=lambda b: spots[b][1])}
-        self.callout_items = {}
-        for side, names in sides.items():
-            step = (HEIGHT - CALLOUT_H) / max(len(names) - 1, 1)
-            for i, b in enumerate(names):
-                y = CALLOUT_H / 2 + i * step
-                x1 = 4 if side == "l" else 2 * ox + WIDTH - 4 - CALLOUT_W
-                x2 = x1 + CALLOUT_W
-                edge = x2 if side == "l" else x1
-                tag = f"co:{b}"
-                tx, ty = spots[b]
-                line = c.create_line(edge * s, y * s, (edge + (10 if side == "l" else -10)) * s, y * s, (tx + ox) * s,
-                                     ty * s, fill=ACCENT, width=max(1, round(1.4 * s)), tags="callout", state="hidden")
-                dot = c.create_oval((tx + ox) * s - 3 * s, ty * s - 3 * s, (tx + ox) * s + 3 * s, ty * s + 3 * s,
-                                    fill=ACCENT, outline="", tags="callout", state="hidden")
-                box = rounded(c, x1 * s, (y - CALLOUT_H / 2) * s, x2 * s, (y + CALLOUT_H / 2) * s, 6 * s, fill=TILE,
-                              outline="", tags=(tag, "callout"))
-                name = c.create_text((x1 + 10) * s, y * s, text=self.display.get(b, b), anchor="w", fill=SUBTLE,
-                                     font=theme.font(9, "bold"), tags=(tag, "callout"))
-                fn = c.create_text((x2 - 10) * s, y * s, text="", anchor="e", fill=FG, font=theme.font(9),
-                                   tags=(tag, "callout"))
-                c.tag_bind(tag, "<Button-1>", lambda e, b=b: (self.flash(b), self.select_button(b)))
-                self.callout_items[b] = dict(box=box, name=name, fn=fn, line=line, dot=dot, st=None)
-        self.callout_canvas = c
-        c.tag_lower("callout")                       # leaders pass under the drawing's parts...
-        if c.find_withtag("photo"):
-            c.tag_raise("callout", "photo")          # ...but over the render
+    def glyph(self, fn):
+        """Short label of a function, like the glyphs of the official mapping page."""
+        return GLYPHS.get(fn, self.display.get(fn, fn))
 
-    def paint_callouts(self):
-        """Function shown on each callout (accent when remapped) and the selected/pressed look."""
-        for b, it in getattr(self, "callout_items", {}).items():
+    def labels(self, c, zoom, columns, point):
+        """Buttons page: the current function of each button in a column on its side of the picture, with a leader
+        to the button (horizontal, then straight to it), like the official app. ``columns``: ``[(left, right)]``
+        button names top to bottom; ``point(button)``: canvas point the leader ends on. Clicking a label opens the
+        function picker of its button."""
+        s, ox = self.s * zoom, self.ctrl_spec[c][0]
+        for left, right in columns:
+            for names, x in ((left, (ox - 48) * s), (right, (ox + WIDTH + 48) * s)):
+                n = len(names)
+                for i, b in enumerate(names):
+                    y = (70 + (i * 200 / (n - 1) if n > 1 else 100)) * s
+                    tx, ty = point(b)
+                    edge = x + (24 if x < tx else -24) * s
+                    bend = tx - 26 * s if x < tx else tx + 26 * s
+                    bend = max(bend, edge) if x < tx else min(bend, edge)
+                    tag = f"co:{b}"
+                    line = c.create_line(edge, y, bend, y, tx, ty, fill=theme.LEADER, width=max(1, round(1.3 * s)),
+                                         tags="callout")
+                    box = c.create_rectangle(x - 22 * s, y - 13 * s, x + 22 * s, y + 13 * s, fill=BG, outline="",
+                                             tags=(tag, "callout"))
+                    text = c.create_text(x, y, text="", fill=theme.GLYPH, font=theme.font(13, "bold"),
+                                         tags=(tag, "callout"))
+                    c.tag_bind(tag, "<Button-1>", lambda e, b=b: (self.flash(b), self.open_picker(b)))
+                    c.tag_bind(tag, "<Enter>", lambda e, b=b: self.hover_label(b, True))
+                    c.tag_bind(tag, "<Leave>", lambda e, b=b: self.hover_label(b, False))
+                    self.label_items[b] = dict(canvas=c, text=text, line=line, box=box, st=None, hover=False)
+        if c.find_withtag("photo"):
+            c.tag_raise("callout", "photo")          # leaders over the render, under the parts
+
+    def hover_label(self, b, on):
+        self.label_items[b]["hover"] = on
+        self.label_items[b]["st"] = None
+        self.paint_labels()
+
+    def paint_labels(self):
+        """Function glyph of each label: white while pressed or hovered, accent when remapped."""
+        for b, it in self.label_items.items():
             fn = self.v["keys"][b].get()
-            c = self.callout_canvas
-            c.itemconfigure(it["fn"], text=self.display.get(fn, fn) if fn != b else "",
-                            fill=ACCENT if b in self._remapped else FG)
+            c = it["canvas"]
+            c.itemconfigure(it["text"], text=self.glyph(fn))
             pressed = b in self.pad_down or fn in self.pad_down
-            st = "pressed" if pressed else "sel" if b == self.sel_btn else "base"
+            st = "hot" if pressed or it["hover"] else "mapped" if b in self._remapped else "base"
             if st != it["st"]:
                 it["st"] = st
-                fill = {"pressed": ACCENT, "sel": ACCENT_DEEP, "base": TILE}[st]
-                c.itemconfigure(it["box"], fill=fill)
-                c.itemconfigure(it["name"], fill=BG if pressed else FG if st == "sel" else SUBTLE)
-                for item in (it["line"], it["dot"]):           # leaders only where the eye should go
-                    c.itemconfigure(item, state="hidden" if st == "base" else "normal")
+                c.itemconfigure(it["text"], fill={"hot": FG, "mapped": ACCENT, "base": theme.GLYPH}[st])
+                c.itemconfigure(it["line"], fill=ACCENT if st == "hot" else theme.LEADER)
+
+    def stick_ranges(self, c):
+        """Sticks page: a disk the size of each stick's range around it, with its dead zone, like the official app
+        (translucent over the render; an outline over the drawing)."""
+        c.delete("range")
+        ox, picture, zoom = self.ctrl_spec[c]
+        s = self.s * zoom
+        photo = self.photo(picture, zoom)
+        PARTS, _rings = drawing(self.model.key)
+        for side, part in (("left", "L3"), ("right", "R3")):
+            x, y, _r = PARTS[part][1]
+            cx, cy = (x + ox) * s, y * s
+            r = max(6, 52 * self.v["sticks"][f"{side}_end"].get() / 128) * s
+            dead = 52 * self.v["sticks"][f"{side}_start"].get() / 128 * s
+            if photo:
+                c.create_image(cx, cy, image=self.disk(round(r)), tags="range")
+            else:
+                c.create_oval(cx - r, cy - r, cx + r, cy + r, outline=theme.ACCENT_DEEP, width=max(2, round(2 * s)),
+                              tags="range")
+            if dead > 1:
+                c.create_oval(cx - dead, cy - dead, cx + dead, cy + dead, outline=ACCENT, width=1, tags="range")
+        if photo:
+            c.tag_raise("range", "photo")            # over the render, under the live stick dots
+        else:
+            c.tag_raise("range")
+
+    def disk(self, r):
+        """Translucent disk of radius ``r`` pixels (Pillow is there whenever an official render is)."""
+        if ("disk", r) not in self._photos:
+            from PIL import Image, ImageDraw, ImageTk
+            im = Image.new("RGBA", (2 * r + 1, 2 * r + 1), (0, 0, 0, 0))
+            ImageDraw.Draw(im).ellipse((0, 0, 2 * r, 2 * r), fill=(41, 82, 104, 215))
+            self._photos[("disk", r)] = ImageTk.PhotoImage(im, master=self)
+        return self._photos[("disk", r)]
+
+    def trigger_arcs(self, c, photo):
+        """Triggers page: the official app's accent arcs rising from LT and RT over the top view."""
+        s = self.s * self.ctrl_spec[c][2]
+        x0, y0 = self.ctrl_spec[c][0] * s + photo["dx"], photo["dy"]
+        w, h = photo["img"].width(), photo["img"].height()
+        for side in (1, -1):
+            fx = (lambda t: x0 + t * w) if side == 1 else (lambda t: x0 + (1 - t) * w)
+            pts = (fx(.38), y0 + .17 * h, fx(.27), y0 - .02 * h, fx(.17), y0 - .30 * h)
+            c.create_line(*pts, smooth=True, fill=ACCENT, width=max(2, round(3 * s)), tags="arcs")
+            c.create_oval(pts[0] - 5 * s, pts[1] - 5 * s, pts[0] + 5 * s, pts[1] + 5 * s, fill=FG, outline=ACCENT,
+                          width=max(2, round(2 * s)), tags="arcs")
 
     def apply_skin(self, name):
         """Redraw every controller drawing with another skin (chosen from the controller's edition)."""
         self.skin = name
+        self.label_items = {}
         for c, (parts, mode) in list(self.ctrl.items()):
             c.delete("all")
             self.led_items = [x for x in self.led_items if x[0] is not c]
@@ -397,6 +470,26 @@ class ControllerView:
             c.create_oval(P(x - 3.5, y - 3.5, x + 3.5, y + 3.5), **stroke)
             for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0), (.7, .7), (-.7, .7), (.7, -.7), (-.7, -.7)):
                 c.create_line(P(x + dx * 9, y + dy * 9, x + dx * 13, y + dy * 13), width=round(3 * s), **ink)
+        elif kind == "profiles":                            # sliders on a sheet
+            rounded(c, *P(x - 11, y - 14, x + 11, y + 14), 2 * s, fill="", **stroke)
+            for dy, dx in ((-7, 3), (0, -3), (7, 2)):
+                c.create_line(P(x - 6, y + dy, x + 6, y + dy), width=w, **ink)
+                c.create_oval(P(x + dx - 2.5, y + dy - 2.5, x + dx + 2.5, y + dy + 2.5), **ink, outline="")
+        elif kind == "firmware":                            # chip with pins
+            c.create_rectangle(P(x - 9, y - 9, x + 9, y + 9), **stroke)
+            c.create_rectangle(P(x - 4, y - 4, x + 4, y + 4), outline="", **ink)
+            for k in (-5, 0, 5):
+                for a, b, a2, b2 in ((x + k, y - 9, x + k, y - 13), (x + k, y + 9, x + k, y + 13),
+                                     (x - 9, y + k, x - 13, y + k), (x + 9, y + k, x + 13, y + k)):
+                    c.create_line(P(a, b, a2, b2), width=w, **ink)
+        elif kind == "gamepad":                             # the Firmware page's device card
+            pts = (x - 24, y - 10, x + 24, y - 10, x + 30, y + 14, x + 18, y + 18, x + 9, y + 8, x - 9, y + 8,
+                   x - 18, y + 18, x - 30, y + 14)
+            c.create_polygon(P(*pts), smooth=True, fill="", **stroke)
+            c.create_line(P(x - 17, y - 1, x - 9, y - 1), width=w, **ink)
+            c.create_line(P(x - 13, y - 5, x - 13, y + 3), width=w, **ink)
+            for dx, dy in ((12, -4), (17, 0), (12, 4), (7, 0)):
+                c.create_oval(P(x + dx - 1.6, y + dy - 1.6, x + dx + 1.6, y + dy + 1.6), outline="", **ink)
         else:  # profile
             c.create_oval(P(x - 5, y - 13, x + 5, y - 3), **stroke)
             c.create_arc(P(x - 11, y - 1, x + 11, y + 21), start=0, extent=180, style="arc", **stroke)
@@ -424,8 +517,8 @@ class ControllerView:
                 st = ("" if photo else ACCENT, ACCENT, BG)
             elif level and level > .02:
                 st = ("" if photo else mix(p["base"][0], ACCENT, level), ACCENT, p["base"][2])
-            elif mode == "map" and name == self.sel_btn:
-                st = ("" if photo else SEL_FILL, ACCENT, ACCENT)
+            elif mode == "map" and name == self.sel_btn and not photo:    # renders: the picker shows it
+                st = (SEL_FILL, ACCENT, ACCENT)
             else:
                 st = p["base"]
             if st != p["st"]:
@@ -434,7 +527,8 @@ class ControllerView:
                 for item in [p["text"], *p["icon"]]:
                     if item:
                         c.itemconfigure(item, fill=st[2])
-            c.itemconfigure(p["badge"], state="normal" if mode == "map" and name in self._remapped else "hidden")
+            badge = mode == "map" and name in self._remapped and not p.get("photo")   # renders: the labels say it
+            c.itemconfigure(p["badge"], state="normal" if badge else "hidden")
             t = now - max(self.press_t.get(name, -1e9), self.press_t.get(fn, -1e9))
             if t < theme.PULSE:
                 k = t / theme.PULSE
@@ -462,8 +556,8 @@ class ControllerView:
                         if item:
                             c.move(item, dx, dy)
                     p["off"] = (tx, ty)
-        if mode == "map":
-            self.paint_callouts()
+        if mode in ("map", "back"):
+            self.paint_labels()
 
     def select_button(self, name):
         self.sel_btn = name
@@ -484,7 +578,10 @@ class ControllerView:
     def animate(self):
         """Live LED preview, button presses and stick motion on the drawing of the visible page."""
         now = time.time()
-        c = self.page_canvas[self.page]                     # every page shows the controller
+        c = self.page_canvas.get(self.page)                 # Profiles, Firmware and the picker have none
+        if c is None:
+            self.after(theme.FRAME_MS, self.animate)
+            return
         parts, mode = self.ctrl[c]
         self.style(c, parts, mode, now)
         if self.colors:

@@ -146,10 +146,53 @@ def test_slider_draw(shared_app, scratch):
     assert len(sl.find_all()) == 3
 
 
+def test_stepped_slider_numbers_every_step(shared_app, scratch):
+    var = tk.IntVar(master=shared_app, value=2)
+    sl = widgets.Slider(scratch, var, 0, 5, 1.0, ticks=True)
+    sl.winfo_width = lambda: 200
+    sl.draw()
+    numbers = [sl.itemcget(i, "text") for i in sl.find_all() if sl.type(i) == "text"]
+    marks = [sl.itemcget(i, "fill") for i in sl.find_all() if sl.type(i) == "line"][2:]
+    assert numbers == ["0", "1", "2", "3", "4", "5"] and marks[:3] == [theme.ACCENT] * 3 and marks[3] == theme.TRACK
+
+
+def test_range_slider_moves_the_nearest_thumb_within_limits(shared_app, scratch):
+    a, b = tk.IntVar(master=shared_app, value=20), tk.IntVar(master=shared_app, value=80)
+    r = widgets.RangeSlider(scratch, a, b, 0, 100, 1.0, start_max=60, end_min=30)
+    r.winfo_width = lambda: 218                              # 200 px of track: 1 px = 0.5 unit
+    x = lambda v: 9 + v * 2
+    r._at(xy(x(10), 0))                                      # nearest: the start thumb
+    assert (a.get(), b.get()) == (10, 80)
+    r._at(xy(x(90), 0))                                      # dragging keeps the grabbed thumb...
+    assert a.get() == 60                                     # ...inside its limit
+    click(shared_app, r, "<ButtonRelease-1>")
+    assert r.grab is None
+    r._at(xy(x(95), 0))
+    assert b.get() == 95
+    click(shared_app, r, "<ButtonRelease-1>")
+    r._at(xy(x(5), 0))                                       # end thumb grabbed by mistake? nearest is the start
+    click(shared_app, r, "<ButtonRelease-1>")
+    r.grab = b
+    r._at(xy(x(10), 0))                                      # the end never goes under its limit or the start
+    assert b.get() == 30 and a.get() == 5
+    click(shared_app, r, "<ButtonRelease-1>")
+    a.set(40), b.set(40)
+    r._at(xy(x(20), 0))                                      # thumbs together: left of them moves the start
+    assert (a.get(), b.get()) == (20, 40)
+    click(shared_app, r, "<ButtonRelease-1>")
+    r._at(xy(x(20), 0))                                      # same value: not written again
+    r.draw()
+    labels = [r.itemcget(i, "text") for i in r.find_all() if r.type(i) == "text"]
+    assert labels == ["20", "40"]
+    r.winfo_width = lambda: 10
+    r.draw()
+    assert not r.find_all()
+
+
 def test_toggle_click_and_redraw(shared_app, scratch):
     var = tk.BooleanVar(master=shared_app, value=False)
     t = widgets.Toggle(scratch, var, 1.0)
-    assert t.itemcget(t.find_all()[0], "fill") == theme.TILE_HI
+    assert t.itemcget(t.find_all()[0], "fill") == theme.SWITCH_OFF
     click(shared_app, t)
     assert var.get() is True
     assert t.itemcget(t.find_all()[0], "fill") == theme.ACCENT_DEEP

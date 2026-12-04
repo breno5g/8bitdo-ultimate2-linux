@@ -26,6 +26,19 @@ def cfg_with(slot=0, edit=None, mode=None, name="Perfil X"):
     return config.encode(doc, BACKUP)[0]
 
 
+def active_row(app):
+    """Index of the Profiles page row drawn as the controller's active slot (blue icon), or None."""
+    for i, r in enumerate(app.slot_rows):
+        if any(r.type(it) == "polygon" and r.itemcget(it, "fill") == theme.ACCENT_DEEP for it in r.find_all()):
+            return i
+    return None
+
+
+def row_text(app, i):
+    r = app.slot_rows[i]
+    return next(r.itemcget(it, "text") for it in r.find_all() if r.type(it) == "text")
+
+
 def badge(app):
     """Connection badge as ``(firmware text or None, red X shown)``."""
     c, fw = app.pill, app.fw_label.cget("text")             # firmware sits in the footer's corner
