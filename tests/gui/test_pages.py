@@ -28,15 +28,15 @@ def test_button_click_hover_and_primary(app, scratch):
     click(app, b, "<Leave>")
     assert b.fill == theme.TILE_HI
     p = app.button(scratch, "p", lambda: None, primary=True)
-    assert p.fill == theme.ACCENT and p.fg == theme.BG and p.hover == "#62e07a"
+    assert p.fill == theme.ACCENT_DEEP and p.fg == theme.FG and p.hover == "#33799b"
 
 
 def test_card_variants(app, scratch):
     f1 = app.card(scratch)
     f2 = app.card(scratch, "T", side="left")
-    assert isinstance(f1.master, tk.Canvas)                  # the inner frame lives in the rounded panel canvas
-    assert f1.master.pack_info()["fill"] == "x" and not f1.winfo_children()
-    assert f2.master.pack_info()["side"] == "left" and f2.winfo_children()[0].cget("text") == "T"
+    assert f1.master is scratch and f1.cget("bg") == scratch.cget("bg")     # flat, like the official app
+    assert f1.pack_info()["fill"] == "x" and not f1.winfo_children()
+    assert f2.pack_info()["side"] == "left" and f2.winfo_children()[0].cget("text") == "T"
 
 
 def test_slider_helper_label(app, scratch):
@@ -62,33 +62,59 @@ def test_chips_click_and_paint(app, scratch):
     var = tk.StringVar(master=app, value="b")
     app.chips(scratch, var, [("a", "A"), ("b", "B"), ("c", "C")], 2)
     chips = [w for w in walk(scratch) if isinstance(w, widgets.Pill)]
-    assert [c.fill for c in chips] == [theme.TILE_HI, theme.ACCENT, theme.TILE_HI]
-    assert [c.fg for c in chips] == [theme.FG, theme.BG, theme.FG]
+    assert [c.fill for c in chips] == [theme.TILE, theme.ACCENT_DEEP, theme.TILE]
+    assert [c.fg for c in chips] == [theme.SUBTLE, theme.FG, theme.SUBTLE]
     click(app, chips[2])
     assert var.get() == "c"
-    assert chips[2].fill == theme.ACCENT and chips[1].fill == theme.TILE_HI
+    assert chips[2].fill == theme.ACCENT_DEEP and chips[1].fill == theme.TILE
 
 
 # ---------------------------------------------------------------- pages
-def test_home_tiles_click_and_hover(app):
-    tiles = list(app.pages["home"].winfo_children()[-1].winfo_children())
-    assert len(tiles) == len(catalog.SECTIONS)
-    for t, (_, key) in zip(tiles, catalog.SECTIONS):
+def label_color(tab):
+    return next(tab.itemcget(i, "fill") for i in tab.find_all() if tab.type(i) == "text")
+
+
+def test_tab_bar_click_and_hover(app):
+    assert list(app.tiles) == [key for _t, key in catalog.SECTIONS]
+    for _t, key in catalog.SECTIONS:
+        t = app.tiles[key]
+        app.show("home")
         click(app, t, "<Enter>")
-        assert t.itemcget("bg", "fill") == theme.TILE_HI
+        assert label_color(t) == theme.FG
         click(app, t, "<Leave>")
-        assert t.itemcget("bg", "fill") == theme.TILE
+        assert label_color(t) == theme.SUBTLE
         click(app, t)
-        assert app.pages[key].winfo_manager() == "pack" and app.page == key
+        assert app.pages[key].winfo_manager() == "pack" and app.page == key and app.settings.winfo_manager() == "pack"
         assert app.pages["home"].winfo_manager() == ""
+        assert label_color(t) == theme.ACCENT and any(t.type(i) == "line" for i in t.find_all())   # underline
 
 
-def test_back_link_and_show(app):
-    app.show("sticks")
-    back = next(w for w in walk(app.pages["sticks"]) if isinstance(w, widgets.Pill) and "Início" in w.text)
-    click(app, back)
-    assert app.pages["home"].winfo_manager() == "pack" and app.pages["sticks"].winfo_manager() == ""
+def test_home_buttons_open_their_pages(app):
+    custom, profile = app.home_buttons
+    for button, page in ((custom, "buttons"), (profile, "profile")):
+        app.show("home")
+        click(app, button, "<Enter>")
+        assert button.itemcget("bg", "fill") != button.itemcget("bg", "disabledfill")
+        click(app, button, "<Leave>")
+        click(app, button)
+        assert app.page == page
+    app.show("home")
+    custom.configure(state="disabled")
+    click(app, custom, "<Enter>")
+    click(app, custom)
     assert app.page == "home"
+    custom.configure(state="normal")
+
+
+def test_back_square_and_show(app):
+    app.show("sticks")
+    click(app, app.back_btn, "<Enter>")
+    assert app.back_btn.itemcget("bg", "fill") == theme.TILE_HI
+    click(app, app.back_btn, "<Leave>")
+    assert app.back_btn.itemcget("bg", "fill") == theme.TILE
+    click(app, app.back_btn)
+    assert app.pages["home"].winfo_manager() == "pack" and app.pages["sticks"].winfo_manager() == ""
+    assert app.settings.winfo_manager() == "" and app.page == "home"
 
 
 def test_map_choice_sets_selected_key(eapp):
@@ -125,7 +151,8 @@ def test_slot_buttons(eapp):
     click(eapp, eapp.slot_btns[1])
     assert eapp.slot == 1
     assert eapp.doc["slots"][0]["name"] == "changed"          # gathered before switching
-    assert eapp.slot_btns[1].fg == theme.ACCENT and eapp.slot_btns[1].fill == theme.TILE
+    assert eapp.slot_btns[1].fg == theme.FG and eapp.slot_btns[1].fill == theme.ACCENT_DEEP
+    assert eapp.slot_name.cget("text") == (eapp.v["name"].get() or "Perfil 2")
     click(eapp, eapp.slot_btns[0])
     assert eapp.v["name"].get() == "changed"
 
@@ -145,7 +172,7 @@ def test_refresh_slots_cases(app):
     app.doc, app.slot = None, 0
     app.active_slot = 1
     app.refresh_slots()                                     # no doc: no banner, but chips and subtitle
-    assert slot_states(app) == ("", "") and app.slot_btns[1].text == "Perfil 2  ●"
+    assert slot_states(app) == ("", "") and app.slot_btns[1].text == "P2  ●"
     assert app.home_sub.cget("text") == "Perfil ativo no controle: 2"
     app.doc = doc
     app.active_slot = None
@@ -153,7 +180,7 @@ def test_refresh_slots_cases(app):
     assert slot_states(app) == ("", "") and app.home_sub.cget("text") == "" and "●" not in app.slot_btns[0].text
     app.active_slot = 0                                     # editing the active profile
     app.refresh_slots()
-    assert slot_states(app) == ("", "") and app.slot_btns[0].fg == theme.ACCENT
+    assert slot_states(app) == ("", "") and app.slot_btns[0].fg == theme.FG
     app.active_slot = 2                                     # another custom profile is active
     app.refresh_slots()
     assert slot_states(app) == ("pack", "pack")

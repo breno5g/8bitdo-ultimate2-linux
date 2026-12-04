@@ -1,4 +1,5 @@
 """widgets: ColorPicker, Slider, Toggle, Pill, panel, field."""
+import re
 import tkinter as tk
 
 import pytest
@@ -148,10 +149,10 @@ def test_slider_draw(shared_app, scratch):
 def test_toggle_click_and_redraw(shared_app, scratch):
     var = tk.BooleanVar(master=shared_app, value=False)
     t = widgets.Toggle(scratch, var, 1.0)
-    assert t.itemcget(t.find_all()[0], "fill") == theme.LINE
+    assert t.itemcget(t.find_all()[0], "fill") == theme.TILE_HI
     click(shared_app, t)
     assert var.get() is True
-    assert t.itemcget(t.find_all()[0], "fill") == theme.ACCENT
+    assert t.itemcget(t.find_all()[0], "fill") == theme.ACCENT_DEEP
     click(shared_app, t)
     assert var.get() is False
 
@@ -287,3 +288,32 @@ def test_select_shows_the_choice_and_its_menu_sets_the_variable(shared_app, scra
     monkeypatch.setattr(sel.menu, "tk_popup", lambda x, y: posted.append((x, y)))
     click(shared_app, sel)
     assert posted == [(sel.winfo_rootx(), sel.winfo_rooty() - sel.menu.winfo_reqheight())]   # opens above it
+
+
+# ---------------------------------------------------------------- ScrollColumn
+def test_scroll_column_scrolls_only_when_its_content_overflows(shared_app, scratch):
+    scratch.pack(fill="both", expand=True)
+    col = widgets.ScrollColumn(scratch, 200, 1.0)
+    col.configure(height=120)
+    col.pack_propagate(False)
+    col.pack(side="left")
+    box = tk.Frame(col.inner, height=60, width=50)
+    box.pack()
+    shared_app.deiconify()
+    shared_app.update()
+    col.scroll(1)                                              # everything fits: no scrolling, no bar
+    assert col.view.yview()[0] == 0 and not col.bar.find_all()
+    tk.Frame(col.inner, height=400, width=50).pack()
+    shared_app.update()
+    assert col.bar.find_all()                                  # thumb drawn
+    col.view.event_generate("<Enter>")
+    wheel = {seq: shared_app.bind_all(seq) for seq in ("<Button-4>", "<Button-5>", "<MouseWheel>")}
+    assert all(wheel.values())
+    shared_app.tk.eval(re.sub(r"%.", "0", wheel["<Button-5>"]))
+    shared_app.tk.eval(re.sub(r"%.", "0", wheel["<MouseWheel>"]))  # delta 0 counts as down
+    assert col.view.yview()[0] > 0
+    shared_app.tk.eval(re.sub(r"%.", "0", wheel["<Button-4>"]))
+    shared_app.tk.eval(re.sub(r"%.", "0", wheel["<MouseWheel>"].replace("%D", "120")))   # delta > 0: up
+    col.view.event_generate("<Leave>")
+    assert not shared_app.bind_all("<Button-4>")
+    shared_app.withdraw()

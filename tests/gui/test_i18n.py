@@ -6,8 +6,7 @@ import os
 
 import pytest
 
-from ultimate2 import models
-from ultimate2.gui import app as app_mod, catalog, geometry, i18n, theme, widgets
+from ultimate2.gui import app as app_mod, catalog, i18n, theme, widgets
 
 from .conftest import click, make_app, texts, walk
 
@@ -62,8 +61,7 @@ def _literals():
 def _constants():
     """Portuguese labels of the module-level constants that are translated where they are displayed."""
     return ({t for t, _k in catalog.SECTIONS} | set(theme.THEME_NAMES.values()) | {sk["name"] for sk in theme.SKINS.values()}
-            | {label for _k, label, _t in catalog.LED_TARGETS}
-            | {c[0] for m in models.MODELS for c in geometry.drawing(m.key)[2]}) - NEUTRAL
+            | {label for _k, label, _t in catalog.LED_TARGETS}) - NEUTRAL
 
 
 def test_every_wrapped_literal_is_in_en_and_en_has_no_unused_keys():
@@ -159,11 +157,11 @@ def test_app_in_english_shows_english_texts(monkeypatch):
     a = make_app(monkeypatch)
     try:
         labels = {w.text for w in walk(a) if isinstance(w, widgets.Pill)}
-        assert {"Reload", "Restore backup", "Backup", "‹  Home", "Profile 1", "Profile 2", "Edit the active profile"} <= labels
-        tiles = [t for w in walk(a.pages["home"]) if w.winfo_class() == "Canvas" for t in texts(w)]
-        assert {"Buttons", "Sticks", "Triggers", "Gyroscope", "Profile"} <= set(tiles)
-        assert {"Left stick", "ABXY buttons", "D-pad"} <= set(texts(a.home_canvas))
-        assert a.home_canvas.find_withtag("co:Botões_ABXY")            # tags still come from the Portuguese text
+        assert {"Reload", "Restore backup", "Backup", "P1", "P2", "Edit the active profile"} <= labels
+        tabs = [t for w in a.tiles.values() for t in texts(w)]
+        assert {"Buttons", "Sticks", "Triggers", "Gyroscope", "Profile"} <= set(tabs)
+        assert {"Customise", "Profile"} <= {t for b in a.home_buttons for t in texts(b)}
+        assert "Back" in texts(a.back_btn) and "Reset all buttons" in labels
         titles = [w.cget("text") for p in a.pages.values() for w in walk(p) if w.winfo_class() == "Label"]
         assert "Interface language" in titles and "Selected profile" in titles and "Theme active on the controller" in titles
         a.set_status(i18n._("Alterações pendentes…"))
@@ -172,14 +170,14 @@ def test_app_in_english_shows_english_texts(monkeypatch):
         a.destroy()
 
 
-def test_footer_selector_left_of_backup_switches_language(app, settings_file, monkeypatch):
+def test_footer_selector_left_of_reload_switches_language(app, settings_file, monkeypatch):
     foot = app.status.master
     order = [getattr(w, "text", None) for w in foot.pack_slaves()]
     assert foot.pack_slaves()[0] is app.fw_label                            # firmware in the corner, rightmost
-    assert order[1:5] == ["Recarregar", "Restaurar backup", "Backup", "Português (Brasil)  ▾"]   # packed right to left
+    assert order[1:3] == ["Recarregar", "Português (Brasil)  ▾"]            # packed right to left
     destroyed = []
     monkeypatch.setattr(app, "destroy", lambda: destroyed.append(1))
-    foot.pack_slaves()[4].menu.invoke(1)
+    foot.pack_slaves()[2].menu.invoke(1)
     app.update()
     assert destroyed == [1] and app.restart is True and app_mod.load_settings() == {"lang": "en"}
     app.restart = False

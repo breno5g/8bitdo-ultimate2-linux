@@ -61,7 +61,8 @@ def test_reads_and_adapts_the_window(u24app, mk):
     assert not mapped(a.tiles["gyro"]) and not mapped(a.tiles["leds"]) and not mapped(a.xr_card)
     assert part(a, "P3") is None and part(a, "P1") is not None and "P1/P2" in a.map_help.cget("text")
     x, _y, _r = PARTS["A"][1]                                   # Xbox face layout, like the Ultimate 2
-    assert a.map_canvas.coords(part(a, "A")["body"])[0] == pytest.approx((x - 15) * a.s)
+    ox, _picture, zoom = a.ctrl_spec[a.map_canvas]
+    assert a.map_canvas.coords(part(a, "A")["body"])[0] == pytest.approx((x - 15 + ox) * a.s * zoom)
     assert "Swap" not in chips(a) and "LS_Up" not in chips(a) and "P3" not in chips(a) and "TurboAuto" in chips(a)
     assert "firmware 2.04" in a.fw_label.cget("text") and "Ultimate 2.4G receiver" in a.info_label.cget("text")
     a.select_slot(1)

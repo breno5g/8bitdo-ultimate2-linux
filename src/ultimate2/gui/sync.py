@@ -281,7 +281,7 @@ class DeviceSync:
         self.btinfo.pack_forget()
         self.conflict.pack_forget()
         if not self.dinput_info.winfo_manager():
-            self.dinput_info.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), after=self.slot_btns[0].master)
+            self.dinput_info.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), after=self.banner_anchor)
         self.set_connected((None, self.dinput_battery))
         self.set_status(_("DInput sem fio: apenas teste de entradas."))
         return True
@@ -293,7 +293,7 @@ class DeviceSync:
         on = bool(self.doc and self.model is models.ULTIMATE_24G and self.doc["gamepad_mode"] == 3
                   and discovery.bluetooth_24g())
         if on and not self.conflict.winfo_manager():
-            self.conflict.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), after=self.slot_btns[0].master)
+            self.conflict.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), after=self.banner_anchor)
         elif not on and self.conflict.winfo_manager():
             self.conflict.pack_forget()
         return on
@@ -339,7 +339,7 @@ class DeviceSync:
             text += " " + _("Bateria: {}%.").format(bt["capacity"])
         self.btinfo_text.configure(text=text)
         if not self.btinfo.winfo_manager():
-            self.btinfo.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), after=self.slot_btns[0].master)
+            self.btinfo.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), after=self.banner_anchor)
         self.set_status(_("Bluetooth: somente leitura."))
 
     # ------------------------------------------------------------ backups

@@ -9,7 +9,7 @@ import tkinter.font as tkfont
 from tkinter import ttk
 
 from .. import config, device, models
-from . import i18n, theme
+from . import i18n, official, theme
 from .catalog import DISPLAY_FOR, SECTIONS, sections
 from .controller import ControllerView
 from .editor import Editor
@@ -72,6 +72,10 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
         self.led_glow = {}       # canvas -> 24 halo arcs (dimmed copy of the LED colours)
         self._imgs = {}          # canvas -> body gradient image (kept referenced)
         self.ctrl = {}           # canvas -> (parts, mode) of every controller drawing
+        self.ctrl_spec = {}      # canvas -> (ox, picture, zoom) it was drawn with (redrawn by apply_skin)
+        self.page_canvas = {}    # page -> its controller canvas (the one animate() updates)
+        self.pictures = official.pictures()   # renders of the official app, when it is installed
+        self._photos = {}        # (picture, zoom) -> (PhotoImage, dx, dy)
         self.page = "home"
         self.pad_down = set()    # buttons currently held on the real controller
         self.pad_axes = {}       # js axis number -> value
@@ -84,7 +88,7 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
         self._style()
         self._vars()
         self._build()
-        w, h = int(1100 * self.s), int(800 * self.s)
+        w, h = int(1080 * self.s), int(800 * self.s)          # the official app's window, plus the status line
         self.geometry(f"{min(w, int(self.winfo_screenwidth() * .95))}x{min(h, int(self.winfo_screenheight() * .9))}")
         self.after(200, self.read_device)
         self.after(theme.POLL_MS, self.poll)
@@ -214,25 +218,16 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
 
     def _build(self):
         s = self.s
-        head = tk.Frame(self, bg=BG)
-        head.pack(fill="x", padx=int(24 * s), pady=(int(16 * s), 0))
-        tk.Label(head, text="8BitDo Ultimate Software · Linux", bg=BG, fg=MUTED, font=theme.font(9)).pack(side="left")
-        self.slot_btns = []
-        for i in range(3):
-            b = Pill(head, _("Perfil {}").format(i + 1) + "  ●", s, cmd=lambda i=i: self.select_slot(i), fill=BG, fg=MUTED,
-                     hover=TILE, padx=14, pady=6)
-            self.slot_btns.append(b)
-        for b in reversed(self.slot_btns):
-            b.pack(side="right", padx=2)
-
-        self.banner, banner_in = panel(self, s, fill="#2b2618", pady=10)
-        self.banner_text = tk.Label(banner_in, bg="#2b2618", fg=WARN, font=theme.font(9), anchor="w", justify="left",
-                                    wraplength=int(760 * s))
+        self.banner_anchor = tk.Frame(self, bg=BG)          # status banners are packed right under it
+        self.banner_anchor.pack(fill="x")
+        self.banner, banner_in = panel(self, s, fill=TILE, pady=7)
+        self.banner_text = tk.Label(banner_in, bg=TILE, fg=WARN, font=theme.font(9), anchor="w", justify="left",
+                                    wraplength=int(860 * s))
         self.banner_text.pack(side="left", fill="x", expand=True)
         self.banner_btn = self.button(banner_in, _("Editar o perfil ativo"), lambda: self.select_slot(self.active_slot))
         # Ultimate 2.4G on Bluetooth only: no config channel; shows the copy kept from the last cable read
-        self.btinfo, btinfo_in = panel(self, s, fill="#2b2618", pady=10)
-        self.btinfo_text = tk.Label(btinfo_in, bg="#2b2618", fg=WARN, font=theme.font(9), anchor="w", justify="left",
+        self.btinfo, btinfo_in = panel(self, s, fill=TILE, pady=10)
+        self.btinfo_text = tk.Label(btinfo_in, bg=TILE, fg=WARN, font=theme.font(9), anchor="w", justify="left",
                                     wraplength=int(900 * s))
         self.btinfo_text.pack(side="left", fill="x", expand=True)
         # Ultimate 2.4G: editing the X configuration (receiver) while the pad plays on Bluetooth (D configuration)
@@ -242,27 +237,25 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
                                      "estas mudanças NÃO valem nele. Para editar o que vale no Bluetooth, desconecte o "
                                      "receptor e ligue o cabo USB com a chave em D."),
                  bg="#3a1d1d", fg=DANGER, font=theme.font(9, "bold"), anchor="w", justify="left",
-                  wraplength=int(900 * s)).pack(side="left", fill="x", expand=True)
-        self.dinput_info, dinput_in = panel(self, s, fill="#2b2618", pady=10)
+                 wraplength=int(900 * s)).pack(side="left", fill="x", expand=True)
+        self.dinput_info, dinput_in = panel(self, s, fill=TILE, pady=10)
         reconnect = _("Para editar as configurações, volte ao XInput: desligue o controle e ligue-o só com Home, sem "
                       "segurar A, B, X ou Y. Ou conecte o cabo USB.")
         tk.Label(dinput_in, text=_("O modo DInput sem fio permite testar os botões e analógicos, mas não permite ler "
                                    "nem gravar a configuração.") + " " + reconnect,
-                 bg="#2b2618", fg=WARN, font=theme.font(9), anchor="w", justify="left",
+                 bg=TILE, fg=WARN, font=theme.font(9), anchor="w", justify="left",
                  wraplength=int(900 * s)).pack(side="left", fill="x", expand=True)
 
         foot = tk.Frame(self, bg=BG)
-        foot.pack(side="bottom", fill="x", padx=int(24 * s), pady=int(14 * s))
+        foot.pack(side="bottom", fill="x", padx=int(24 * s), pady=(0, int(10 * s)))
         self.fw_label = tk.Label(foot, text="", bg=BG, fg=MUTED, font=theme.font(8))      # bottom-right corner
-        self.fw_label.pack(side="right", padx=(int(8 * s), 0))
-        self.button(foot, _("Recarregar"), self.read_device).pack(side="right", padx=int(4 * s))
-        self.backup_buttons = []
-        for text, cmd in ((_("Restaurar backup"), self.restore), (_("Backup"), self.backup)):
-            b = self.button(foot, text, cmd)
-            b.pack(side="right", padx=int(4 * s))
-            self.backup_buttons.append(b)
-        self.lang_pick = tk.StringVar(value=i18n.LANG)                 # language selector, left of Backup
-        Select(foot, self.lang_pick, list(i18n.LANGS.items()), s).pack(side="right", padx=int(4 * s))
+        self.fw_label.pack(side="right", padx=(int(10 * s), 0))
+        self.reload_btn = Pill(foot, _("Recarregar"), s, cmd=self.read_device, fill=BG, fg=MUTED, hover=TILE,
+                               font=theme.font(9), radius=6, padx=10, pady=3)
+        self.reload_btn.pack(side="right")
+        self.lang_pick = tk.StringVar(value=i18n.LANG)                 # language selector, left of Reload
+        Select(foot, self.lang_pick, list(i18n.LANGS.items()), s, fill=BG, fg=MUTED, hover=TILE, font=theme.font(9),
+               radius=6, padx=10, pady=3).pack(side="right", padx=int(4 * s))
         self.lang_pick.trace_add("write", lambda *_a: self.set_lang(self.lang_pick.get()))
         self.status = tk.Label(foot, text="", bg=BG, fg=MUTED, anchor="w", font=theme.font(9))
         self.status.pack(side="left", fill="x", expand=True)
@@ -270,29 +263,22 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
         body = tk.Frame(self, bg=BG)
         body.pack(fill="both", expand=True)
         self.pages = {"home": self._p_home(body)}
-        self.preview_tip = Tooltip(self, s, enabled=lambda: self.preview_only)
-        for widget in self.slot_btns:
-            self.preview_tip.bind(widget, _("Não é possível selecionar um perfil no DInput sem fio.") + " " + reconnect)
-        for widget in self.tiles.values():
-            self.preview_tip.bind(widget, _("Não é possível editar as configurações no DInput sem fio.") + " " + reconnect)
-        for widget in self.backup_buttons:
-            self.preview_tip.bind(widget, _("Não é possível ler nem restaurar backups no DInput sem fio.") + " " + reconnect)
-        self.preview_tip.bind(self.home_canvas, _("Teste os botões e analógicos aqui.") + " " + reconnect)
+        self.settings = tk.Frame(body, bg=BG)
+        self._settings_head(self.settings)
         builders = {"buttons": self._p_buttons, "sticks": self._p_sticks, "triggers": self._p_triggers,
                     "rumble": self._p_rumble, "gyro": self._p_gyro, "leds": self._p_leds, "profile": self._p_profile}
-        for title, key in SECTIONS:
-            page = tk.Frame(body, bg=BG)
-            top = tk.Frame(page, bg=BG, height=int(46 * s))
-            top.pack(fill="x", padx=int(24 * s), pady=(int(10 * s), int(6 * s)))
-            back = Pill(top, _("‹  Início"), s, cmd=lambda: self.show("home"), fill=BG, fg=MUTED, hover=TILE, padx=12, pady=6)
-            back.place(relx=0, rely=.5, anchor="w")
-            tk.Label(top, text=_(title), bg=BG, fg=FG, font=theme.font(17)).place(relx=.5, rely=.5, anchor="center")
-            inner = tk.Frame(page, bg=BG)
-            inner.pack(fill="both", expand=True, padx=int(24 * s), pady=int(8 * s))
-            builders[key](inner)
+        for _title, key in SECTIONS:
+            page = tk.Frame(self.settings, bg=BG)
+            builders[key](page)
             self.pages[key] = page
+        self.preview_tip = Tooltip(self, s, enabled=lambda: self.preview_only)
+        for widget in self.home_buttons:            # the settings are out of reach: the app stays on the home page
+            self.preview_tip.bind(widget, _("Não é possível editar as configurações no DInput sem fio.") + " " + reconnect)
+        self.preview_tip.bind(self.home_canvas, _("Teste os botões e analógicos aqui.") + " " + reconnect)
         for var in self.v["keys"].values():
             var.trace_add("write", lambda *_: self.refresh_mapping())
+        self.v["name"].trace_add("write", lambda *_: self.slot_name.configure(
+            text=self.v["name"].get() or _("Perfil {}").format(self.slot + 1)))
         self._watch()
         self.select_slot(0, gather=False)
         self.show("home")

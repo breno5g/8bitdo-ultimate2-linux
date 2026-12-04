@@ -77,26 +77,42 @@ STICK_WELLS = [(93, 106, 32), (281, 177, 32)]
 DETAILS = [((60, 168), (36, 233), (26, 280), (34, 318)), ((380, 168), (404, 233), (414, 280), (406, 318)),
            ((84, 306), (118, 250), (136, 240), (304, 240), (322, 250), (356, 306))]
 
-# home-page callouts: label, side, label y, target point on the controller, button (or "sticks") opened on click
-CALLOUTS = [("LT", "l", 13, (96, 12), "LT"), ("L4", "l", 36, (142, 21), "P3"), ("LB", "l", 59, (54, 42), "LB"),
-            ("Analógico esquerdo", "l", 106, (61, 106), "sticks"), ("D-pad", "l", 175, (121, 175), "Up"),
-            ("RT", "r", 13, (344, 12), "RT"), ("R4", "r", 36, (298, 21), "P4"), ("RB", "r", 59, (386, 42), "RB"),
-            ("Botões ABXY", "r", 104, (394, 104), "A"), ("Analógico direito", "r", 177, (313, 177), "sticks"),
-            ("Traseiros PL / PR", "r", 308, (264, 308), "P1")]
-HOME_OFFSET = 160                # room for the callouts left of the drawing
+CALLOUT_ROOM = 150               # Buttons page: room for the callouts on each side of the drawing
+CALLOUT_W, CALLOUT_H = 132, 22   # callout box
 
 
 def drawing(key):
-    """``(parts, rings, callouts)`` of the drawing for the model ``key``: the Ultimate 2, the 1st-gen Ultimate
-    Bluetooth (Nintendo face layout: A right, B bottom, X top, Y left; no L4/R4, no LED rings, back paddles P1/P2) or
-    the Ultimate 2.4G (the same, with the Ultimate 2's Xbox face layout)."""
+    """``(parts, rings)`` of the drawing for the model ``key``: the Ultimate 2, the 1st-gen Ultimate Bluetooth
+    (Nintendo face layout: A right, B bottom, X top, Y left; no L4/R4, no LED rings, back paddles P1/P2) or the
+    Ultimate 2.4G (the same, with the Ultimate 2's Xbox face layout)."""
     if key == "ultimate2":
-        return PARTS, RINGS, CALLOUTS
+        return PARTS, RINGS
     xy = {n: PARTS[n][1] for n in "ABXY"}
     parts = {n: p for n, p in PARTS.items() if n not in ("P3", "P4")}
     parts.update({"P2": ("rrect", PARTS["P2"][1], "P2"), "P1": ("rrect", PARTS["P1"][1], "P1")})
     if key == "ultimate_bt":
         parts.update({"A": ("circle", xy["B"], "A"), "B": ("circle", xy["A"], "B"), "X": ("circle", xy["Y"], "X"),
                       "Y": ("circle", xy["X"], "Y")})
-    callouts = [("Traseiros P1 / P2", *c[1:]) if c[4] == "P1" else c for c in CALLOUTS if c[4] not in ("P3", "P4")]
-    return parts, [], callouts
+    return parts, []
+
+
+def anchor(shape, xy):
+    """Point of a part the callout leader ends on (logical units)."""
+    if shape == "circle":
+        return xy[0], xy[1]
+    if shape == "poly":
+        return xy[1]
+    return (xy[0] + xy[2]) / 2, (xy[1] + xy[3]) / 2
+
+
+def inside(shape, xy, x, y):
+    """Whether the logical point ``(x, y)`` is on the part (``shape``/``xy`` as in :data:`PARTS`)."""
+    if shape == "circle":
+        return (x - xy[0]) ** 2 + (y - xy[1]) ** 2 <= xy[2] ** 2
+    if shape != "poly":
+        return xy[0] <= x <= xy[2] and xy[1] <= y <= xy[3]
+    pts, hit = xy[0], False                # even-odd ray casting
+    for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            hit = not hit
+    return hit

@@ -8,6 +8,7 @@ arch=('any')
 url="https://github.com/MiguelSanzBr/8bitdo-ultimate2-linux"
 license=('MIT')
 depends=('python' 'tk' 'hicolor-icon-theme')   # tk: the GUI (tkinter)
+optdepends=('python-pillow: controller pictures of the official app, when it is installed under Wine')
 makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
 install=8bitdo-ultimate2.install
 source=("$pkgname-$_tag.tar.gz::$url/archive/refs/tags/v$_tag.tar.gz")

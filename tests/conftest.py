@@ -19,6 +19,15 @@ def fake(monkeypatch):
     f.close()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def no_official_app():
+    """The official app installed on the machine running the tests is never used: the GUI tests draw the vector
+    controller unless a test hands it pictures (see test_official.py and the photo tests)."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("U2_OFFICIAL_APP", "/nonexistent/8BitDo Ultimate Software V2.exe")
+        yield
+
+
 @pytest.fixture(autouse=True)
 def no_real_hardware(request, monkeypatch, tmp_path):
     """Tests never see the controllers plugged into the machine running them (test_discovery sets its own roots):

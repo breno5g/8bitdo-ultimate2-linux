@@ -13,6 +13,7 @@ pkgbase = 8bitdo-ultimate2
 	depends = python
 	depends = tk
 	depends = hicolor-icon-theme
+	optdepends = python-pillow: controller pictures of the official app, when it is installed under Wine
 	source = 8bitdo-ultimate2-0.1.0-beta.8.tar.gz::https://github.com/MiguelSanzBr/8bitdo-ultimate2-linux/archive/refs/tags/v0.1.0-beta.8.tar.gz
 	sha256sums = 8605ec5772a220176e153b0cf1bb3525f1feaec0fb2dd866ebb6d1b3ed638f85
 

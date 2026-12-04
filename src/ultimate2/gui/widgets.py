@@ -65,23 +65,18 @@ class Pill(tk.Canvas):
         self.text, self.font_, self.s, self.radius = text, font, s, radius
         self.fill, self.fg, self.hover, self.base, self.dot = fill, fg, hover, fill, dot
         self.dot_fill = "#000000"
-        self.enabled, self.cmd = True, cmd
+        self.cmd = cmd
         self.bind("<Configure>", lambda e: self.draw())
         if cmd:
-            self.bind("<Button-1>", lambda e: cmd() if self.enabled else None)
+            self.bind("<Button-1>", lambda e: cmd())
         if hover:
             self.bind("<Enter>", lambda e: self._hover(True))
             self.bind("<Leave>", lambda e: self._hover(False))
         self.draw()
 
     def _hover(self, on):
-        self.fill = self.hover if on and self.enabled else self.base
+        self.fill = self.hover if on else self.base
         self.draw()
-
-    def set_enabled(self, enabled):
-        self.enabled = enabled
-        self.configure(cursor="hand2" if enabled and self.cmd else "")
-        self._hover(False)
 
     def set(self, fill=None, fg=None, text=None):
         if fill:
@@ -97,14 +92,13 @@ class Pill(tk.Canvas):
         h = int(self["height"])
         r = min(self.radius * self.s if self.radius else h / 2, h / 2)
         self.delete("all")
-        rounded(self, 1, 1, w - 1, h - 1, r, fill=self.fill if self.enabled else theme.DISABLED_FILL,
-                outline="" if self.enabled else LINE, dash=() if self.enabled else (3, 3))
+        rounded(self, 1, 1, w - 1, h - 1, r, fill=self.fill, outline="")
         cx = (w + self.dot_w) / 2
         if self.dot:
             d = 7 * self.s
             x = cx - tkfont.Font(root=self, font=self.font_).measure(self.text) / 2 - 12 * self.s
             self.create_oval(x - d, h / 2 - d, x + d, h / 2 + d, fill=self.dot_fill, outline=LINE, tags="dot")
-        self.create_text(cx, h / 2, text=self.text, fill=self.fg if self.enabled else MUTED, font=self.font_)
+        self.create_text(cx, h / 2, text=self.text, fill=self.fg, font=self.font_)
 
 
 def panel(parent, s, fill=TILE, radius=14, padx=18, pady=14):
@@ -189,9 +183,51 @@ class Toggle(tk.Canvas):
     def draw(self):
         s, on = self.s, self.var.get()
         self.delete("all")
-        rounded(self, 1, 1, 37 * s, 19 * s, 9 * s, fill=ACCENT if on else LINE, outline="")
+        rounded(self, 1, 1, 37 * s, 19 * s, 9 * s, fill=theme.ACCENT_DEEP if on else TILE_HI, outline="")
         x = 28 * s if on else 10 * s
-        self.create_oval(x - 7 * s, 3 * s, x + 7 * s, 17 * s, fill=FG, outline="")
+        self.create_oval(x - 7 * s, 3 * s, x + 7 * s, 17 * s, fill=FG if on else theme.SUBTLE, outline="")
+
+
+class ScrollColumn(tk.Frame):
+    """Column whose content scrolls with the mouse wheel when it is taller than the window, with a slim scroll
+    bar drawn only then (like the official app's settings column). Fill ``self.inner``."""
+
+    def __init__(self, parent, width, s):
+        super().__init__(parent, bg=parent["bg"], width=width)
+        self.s = s
+        self.view = tk.Canvas(self, bg=self["bg"], highlightthickness=0, width=width - int(10 * s))
+        self.view.pack(side="left", fill="both", expand=True)
+        self.bar = tk.Canvas(self, bg=self["bg"], highlightthickness=0, width=int(6 * s))
+        self.bar.pack(side="right", fill="y")
+        self.inner = tk.Frame(self.view, bg=self["bg"])
+        self.win = self.view.create_window(0, 0, window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>", lambda e: self.refresh())
+        self.view.bind("<Configure>", lambda e: (self.view.itemconfigure(self.win, width=e.width), self.refresh()))
+        for w in (self, self.view, self.inner):
+            w.bind("<Enter>", lambda e: self._wheel(True), add="+")
+            w.bind("<Leave>", lambda e: self._wheel(False), add="+")
+
+    def _wheel(self, on):
+        for seq, step in (("<Button-4>", -1), ("<Button-5>", 1), ("<MouseWheel>", 0)):
+            if on:
+                self.bind_all(seq, lambda e, step=step: self.scroll(step or (-1 if e.delta > 0 else 1)))
+            else:
+                self.unbind_all(seq)
+
+    def scroll(self, step):
+        if self.inner.winfo_reqheight() > self.view.winfo_height():
+            self.view.yview_scroll(step * 3, "units")
+            self.refresh()
+
+    def refresh(self):
+        """Scroll region from the content and the bar's thumb (hidden when everything fits)."""
+        h, total = self.view.winfo_height(), max(self.inner.winfo_reqheight(), 1)
+        self.view.configure(scrollregion=(0, 0, 0, total), yscrollincrement=int(10 * self.s))
+        self.bar.delete("all")
+        if total > h > 1:
+            top, bottom = self.view.yview()
+            w = int(6 * self.s)
+            rounded(self.bar, 0, top * h, w, bottom * h, w / 2, fill=LINE, outline="")
 
 
 class Select(Pill):

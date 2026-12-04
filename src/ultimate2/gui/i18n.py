@@ -23,7 +23,8 @@ EN = {
     "Recarregar": "Reload",
     "Restaurar backup": "Restore backup",
     "Backup": "Backup",
-    "‹  Início": "‹  Home",
+    "Voltar": "Back",
+    "Personalizar": "Customise",
     "Perfil {}": "Profile {}",
     "Botão {}": "Button {}",
     "função atual: {}": "current function: {}",
@@ -78,8 +79,8 @@ EN = {
     "Restaurar padrões deste perfil": "Restore this profile's defaults",
     "no Perfil {}": "on Profile {}",
     "Aperte os botões do controle: eles acendem aqui.": "Press the controller's buttons: they light up here.",
-    "Clique num botão do controle para escolher a função dele.\nL4/R4: botões extras do ombro · PL/PR: botões traseiros · ★: estrela/turbo.":
-        "Click a button on the controller to choose its function.\nL4/R4: extra shoulder buttons · PL/PR: back buttons · ★: star/turbo.",
+    "Clique num botão do controle para escolher a função dele. L4/R4: botões extras do ombro · PL/PR: botões traseiros · ★: estrela/turbo.":
+        "Click a button on the controller to choose its function. L4/R4: extra shoulder buttons · PL/PR: back buttons · ★: star/turbo.",
     "Botão de ativação": "Activation button",
     "Prévia ao vivo dos anéis de LED.\nClique num LED do desenho para pintar só ele.": "Live preview of the LED rings.\nClick an LED in the drawing to paint only that one.",
     "Nome": "Name",
@@ -124,8 +125,6 @@ EN = {
     "Roda · cor": "Wheel · color",
     "Roda · fundo": "Wheel · background",
     "Personalizado · todos": "Custom · all",
-    "Botões ABXY": "ABXY buttons",
-    "Traseiros PL / PR": "Back buttons PL / PR",
     "Controle desligado ou fora de alcance. Ligue-o: ele será lido automaticamente.":
         "Controller off or out of range. Turn it on: it will be read automatically.",
     "O modo DInput sem fio permite testar os botões e analógicos, mas não permite ler nem gravar a configuração.":
@@ -135,13 +134,10 @@ EN = {
     "segurar A, B, X ou Y. Ou conecte o cabo USB.":
         "To edit settings, return to XInput: turn the controller off and back on with Home alone, "
         "without holding A, B, X or Y. Or connect the USB cable.",
-    "Não é possível selecionar um perfil no DInput sem fio.": "Profile selection is unavailable in wireless DInput.",
     "Não é possível editar as configurações no DInput sem fio.": "Settings cannot be edited in wireless DInput.",
-    "Não é possível ler nem restaurar backups no DInput sem fio.": "Wireless DInput cannot back up or restore settings.",
     "Teste os botões e analógicos aqui.": "Test buttons and sticks here.",
-    "Clique num botão do controle para escolher a função dele.\nP1/P2: botões traseiros · ★: estrela/turbo.":
-        "Click a button on the controller to choose its function.\nP1/P2: back buttons · ★: star/turbo.",
-    "Traseiros P1 / P2": "Back buttons P1 / P2",
+    "Clique num botão do controle para escolher a função dele. P1/P2: botões traseiros · ★: estrela/turbo.":
+        "Click a button on the controller to choose its function. P1/P2: back buttons · ★: star/turbo.",
     "Atenção: o controle está conectado pelo Bluetooth, mas você está editando a configuração do modo X (receptor). "
     "O Bluetooth usa a configuração do modo D, então estas mudanças NÃO valem nele. Para editar o que vale no "
     "Bluetooth, desconecte o receptor e ligue o cabo USB com a chave em D.":

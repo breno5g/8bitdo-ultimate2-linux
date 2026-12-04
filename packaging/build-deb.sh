@@ -40,6 +40,7 @@ Section: utils
 Priority: optional
 Architecture: all
 Depends: python3 (>= 3.8), python3-tk
+Recommends: python3-pil.imagetk
 Installed-Size: $SIZE
 Maintainer: Miguel Sanz <123277580+MiguelSanzBr@users.noreply.github.com>
 Homepage: https://github.com/MiguelSanzBr/8bitdo-ultimate2-linux

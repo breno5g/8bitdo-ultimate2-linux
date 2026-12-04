@@ -6,14 +6,16 @@ for Windows/macOS. It talks to the controller directly over `/dev/hidraw`. You g
 
 *Português:* [veja o resumo em português](#português).
 
-![u2gui home screen: live controller view with callouts, LED rings and section tiles](docs/screenshots/home.png)
+![u2gui home screen: device name, live controller view and the Customise / Profile buttons](docs/screenshots/home.png)
 
 | Button remapping | LED rings and colour wheel |
 |---|---|
 | ![Buttons page](docs/screenshots/buttons.png) | ![LEDs page](docs/screenshots/leds.png) |
 
 > **Not affiliated with 8BitDo.** "8BitDo" and "Ultimate 2" are trademarks of their owner. The protocol was
-> reverse-engineered for interoperability; no code or assets from the official software are included.
+> reverse-engineered for interoperability; no code or assets from the official software are included. When the
+> official app is installed on the same machine (see *Official controller pictures*), `u2gui` shows that copy's own
+> controller renders; otherwise, and in the screenshots above, it draws the controller itself.
 
 ## Features
 
@@ -141,17 +143,31 @@ Build the `.deb` yourself with `./packaging/build-deb.sh` (output in `dist/`).
 u2gui
 ```
 
-- **Home**: a drawing of your controller in its own colours (the edition is detected). Buttons light up when you
-  press them, and the LED rings preview the current effect. The tiles open each section.
-- **Profiles 1–3** are at the top. ● marks the profile the controller is currently using; switch profiles with the
-  controller's profile button. A banner warns you when you edit a profile that is not active.
-- **Buttons**: click a button on the drawing, then choose its new function.
+The layout follows the official app: a home page with your controller, then the settings with a tab bar.
+
+- **Home**: your controller, live (buttons light up when you press them). **Customise** opens the settings;
+  **Profile** opens the profile page.
+- **Settings header**: the back square, the **profiles P1–P3** (● marks the profile the controller is currently
+  using; switch profiles with the controller's profile button) and the tabs. A banner warns you when you edit a
+  profile that is not active.
+- **Buttons**: a callout per button around the controller shows its current function; click a callout or the
+  button itself, then choose its new function.
+- **Sticks, Triggers, Rumble, Gyroscope**: the controller on the left (it shows the sticks and buttons live), the
+  settings on the right.
 - **LEDs**: pick the active theme, then click what to colour (theme colours, all custom LEDs, or a single LED on
-  the drawing) and use the colour wheel.
-- **Profile** page: besides the profile settings, it holds the **interface language** (English or Brazilian
-  Portuguese). The first run follows the system language; picking another one (here or in the selector next to
-  **Backup**) restarts the window in it.
-- Changes are saved automatically. **Backup / Restaurar backup** save and restore the whole configuration.
+  the controller) and use the colour wheel.
+- **Profile** page: profile name and state, **Backup / Restore backup** of the whole configuration, and the
+  **interface language** (English or Brazilian Portuguese). The first run follows the system language; picking
+  another one (here or in the selector in the status line) restarts the window in it.
+- Changes are saved automatically.
+
+#### Official controller pictures
+
+If the official *8BitDo Ultimate Software V2* is installed in a Wine prefix (`~/.wine`, `~/.wine-*`, Bottles,
+`~/.local/share/wineprefixes`, Steam's Proton prefixes) or at the path in `U2_OFFICIAL_APP`, `u2gui` reads its
+controller renders from that copy, caches them under `~/.cache/ultimate2/official/` and draws them instead of its
+own drawing, as the official app does. This needs Pillow (`python-pillow` / `python3-pil.imagetk`; `pip install
+ultimate2[pictures]`). Nothing from the official app is part of this project.
 
 ### Command line
 
@@ -241,6 +257,9 @@ de LEDs com roda de cores.
 - **Usar**: `u2gui`. As mudanças são salvas sozinhas. As cores ficam por perfil, então ative o perfil no botão de
   perfil do controle (o ● mostra qual está ativo).
 - **Idioma**: a interface está disponível em inglês e português do Brasil. Ela segue o idioma do sistema e dá para
-  trocar no seletor ao lado do Backup ou na página Perfil (a janela reinicia no novo idioma).
+  trocar no seletor da linha de status ou na página Perfil (a janela reinicia no novo idioma).
+- **Visual do app oficial**: a interface segue o layout do *Ultimate Software V2* (tela inicial com o controle,
+  abas de configuração). Se o app oficial estiver instalado no Wine, o `u2gui` usa as fotos do controle dessa cópia
+  (precisa do Pillow); sem ele, desenha o controle.
 - **Backup**: `u2ctl backup arquivo.bin` / `u2ctl restore arquivo.bin`.
 - Sem vínculo com a 8BitDo. O protocolo foi obtido por engenharia reversa para interoperabilidade.

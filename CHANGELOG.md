@@ -2,6 +2,19 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+* `u2gui` redesigned after *8BitDo Ultimate Software V2*: its palette, a home page with the controller and
+  **Customise** / **Profile** buttons, and a settings header (back square, profiles P1–P3, tab bar of icons) over
+  two-column pages (controller on the left, settings on the right, scrolling when the window is short). The Buttons
+  page shows one callout per button with its current function. See `DESIGN.md`.
+* When the official app is installed under Wine (or at `$U2_OFFICIAL_APP`), `u2gui` draws that copy's own controller
+  renders, read at run time from its .NET bundle and cached in `~/.cache/ultimate2/official/` (optional dependency:
+  Pillow). Nothing from the official app is shipped; without it the vector drawing is used.
+* Every page shows the controller live (sticks and presses), not only the home, Buttons and LEDs pages.
+* Backup / Restore moved to the Profile page; the status line keeps the language selector and Reload.
+* `tools/shots.py` renders every page against the emulated controller (README screenshots, reviews).
+
 ## 0.1.0-beta.8 — 2026-10-22
 
 * Support for the **8BitDo Ultimate 2.4G Wireless Controller** (Xbox layout, X / D switch), over a USB cable or its

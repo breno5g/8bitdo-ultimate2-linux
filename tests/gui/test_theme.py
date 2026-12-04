@@ -37,5 +37,14 @@ def test_geometry_parts_fit_the_box():
     assert set(geometry.BEHIND) <= set(geometry.PARTS) and set(geometry.ROLES) <= set(geometry.PARTS)
     for pts in (geometry.BODY, geometry.LB_PTS, geometry.LT_PTS):
         assert all(0 <= x <= geometry.WIDTH and 0 <= y <= geometry.HEIGHT for x, y in pts)
-    assert all(target in geometry.PARTS or target == "sticks" for *_, target in geometry.CALLOUTS)
-    assert all(12 <= y <= geometry.HEIGHT - 12 for _t, _s, y, *_ in geometry.CALLOUTS)   # 22-unit cards + outline fit
+    for name, (shape, xy, _label) in geometry.PARTS.items():      # callout leaders end on the part itself
+        assert geometry.inside(shape, xy, *geometry.anchor(shape, xy)), name
+
+
+def test_geometry_inside_and_anchor():
+    assert geometry.inside("circle", (10, 10, 5), 13, 13) and not geometry.inside("circle", (10, 10, 5), 15, 15)
+    assert geometry.inside("rrect", (0, 0, 10, 4), 5, 2) and not geometry.inside("rect", (0, 0, 10, 4), 11, 2)
+    square = (((0, 0), (10, 0), (10, 10), (0, 10)), (5, 5))
+    assert geometry.inside("poly", square, 5, 5) and not geometry.inside("poly", square, 15, 5)
+    assert geometry.anchor("rrect", (0, 0, 10, 4)) == (5, 2) and geometry.anchor("poly", square) == (5, 5)
+    assert geometry.drawing("ultimate2") == (geometry.PARTS, geometry.RINGS)

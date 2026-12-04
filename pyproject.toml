@@ -20,7 +20,8 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest", "coverage"]
+pictures = ["pillow"]          # u2gui: draws the official app's renders when that app is installed under Wine
+test = ["pytest", "coverage", "pillow"]
 
 [project.scripts]
 u2ctl = "ultimate2.cli:main"

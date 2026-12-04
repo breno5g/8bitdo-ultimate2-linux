@@ -10,13 +10,14 @@ src/ultimate2/
 ├── config.py       record <-> nested dict (FIELDS / FIELDS_BT tables, picked by size), encode only what changed, defaults
 ├── cli.py          u2ctl (argparse)
 └── gui/
-    ├── theme.py        palette, fonts, timings, controller skins
+    ├── theme.py        palette (the official app's, see DESIGN.md), fonts, timings, controller skins
+    ├── official.py     controller renders read at run time from an installed official app (.NET bundle, WPF resources)
     ├── catalog.py      UI vocabulary: sections, remap targets, gyro keys, LED colour targets
-    ├── geometry.py     controller drawing coordinates (parts, LED rings, callouts)
+    ├── geometry.py     controller drawing coordinates (parts, LED rings), callout sizes, hit testing
     ├── drawing.py      rounded shapes, gradient fill, colour maths, LED effect preview
-    ├── widgets.py      Pill, panel, field, Slider, Toggle, ColorPicker
-    ├── controller.py   ControllerView mixin: draw/animate the controller, mapping highlight
-    ├── pages.py        Pages mixin: layout helpers, home + section pages, navigation
+    ├── widgets.py      Pill, panel, field, Slider, Toggle, ScrollColumn, ColorPicker
+    ├── controller.py   ControllerView mixin: official render or vector drawing, Buttons page callouts, animation
+    ├── pages.py        Pages mixin: layout helpers, home, settings header + tab bar, section pages, navigation
     ├── editor.py       Editor mixin: config dict <-> Tk variables, LED colour targets
     ├── sync.py         DeviceSync mixin: worker-thread I/O, auto-save, polling, theme, backups
     ├── live_input.py   PadInput mixin: joystick reader thread
@@ -42,8 +43,11 @@ widgets ──trace──▶ changed() ──debounce──▶ autosave(): gathe
 
 * Device I/O runs on short-lived worker threads (`DeviceSync.run`). Results come back through `after(0, …)` to the Tk
   thread, and `busy` serialises the jobs.
-* `poll()` reads the active slot every `theme.POLL_MS`. `animate()` redraws only the visible controller drawing every
-  `theme.FRAME_MS`.
+* `poll()` reads the active slot every `theme.POLL_MS`. Every page has a controller canvas (`page_canvas`);
+  `animate()` updates only the one of the visible page every `theme.FRAME_MS`.
+* `App.pictures` comes from `official.pictures()` at startup. `draw_controller()` lays the interactive parts (outlines,
+  badges, LED arcs) over an official render when there is one for the page, else draws the vector controller; clicks
+  on a render are hit-tested against `geometry.PARTS` (`photo_clicked`).
 * The joystick reader thread (`PadInput._read_pad`) only updates `pad_down`, `pad_axes` and `press_t`; `animate()`
   turns those into visuals.
 

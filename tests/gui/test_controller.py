@@ -11,6 +11,14 @@ from .conftest import fire, leds_canvas, pump, px
 
 
 # ---------------------------------------------------------------- drawing
+def test_every_page_has_a_drawing(app):
+    assert set(app.page_canvas) == {"home"} | {k for _t, k in catalog.SECTIONS}
+    assert set(app.ctrl) == set(app.page_canvas.values())
+    modes = {page: app.ctrl[c][1] for page, c in app.page_canvas.items()}
+    assert modes == {"home": "home", "buttons": "map", "leds": "leds", "sticks": "view", "triggers": "view",
+                     "rumble": "view", "gyro": "view", "profile": "view"}
+
+
 def test_draw_controller_map_and_home_clicks(app):
     for cv, parts, mode in ((app.map_canvas, app.map_items, "map"), (app.home_canvas, app.home_items, "home")):
         assert set(parts) == set(geometry.PARTS) and app.ctrl[cv] == (parts, mode)
@@ -20,11 +28,23 @@ def test_draw_controller_map_and_home_clicks(app):
     fire(app, app.home_canvas, "b:X")
     assert app.sel_btn == "X" and "X" in app.press_t and app.page == "buttons"
     assert app.pages["buttons"].winfo_manager() == "pack"
+    sticks = app.page_canvas["sticks"]
+    assert not sticks.tag_bind("b:A")                                    # view drawings only show input
+
+
+def test_home_click_ignored_in_dinput_preview(app):
+    app.show("home")
+    app.preview_only = True
+    try:
+        fire(app, app.home_canvas, "b:B")
+        assert app.page == "home" and app.sel_btn != "B"
+    finally:
+        app.preview_only = False
 
 
 def test_leds_canvas_dots_pick_target(app):
     cv = leds_canvas(app)
-    assert len(app.led_items) == 3 and all(len(items) == 24 for _, items in app.led_items)
+    assert len(app.led_items) == len(app.ctrl) and all(len(items) == 24 for _, items in app.led_items)
     canvas, item = app.swatches["single5"]
     assert canvas is cv
     fire(app, cv, item)
@@ -33,29 +53,48 @@ def test_leds_canvas_dots_pick_target(app):
     assert app.target_title.cget("text") == "Editando: LED 6 (personalizado)"
 
 
-@pytest.mark.parametrize("text,target,page", [(c[0], c[4], "sticks" if c[4] == "sticks" else "buttons")
-                                               for c in geometry.CALLOUTS])
-def test_callouts_open_their_page(app, text, target, page):
-    app.show("home")
-    tag = "co:" + text.replace(" ", "_")
-    assert " " not in tag and len(app.home_canvas.find_withtag(tag)) == 2   # a real click finds pill + label
-    fire(app, app.home_canvas, tag)
-    assert app.page == page
-    if page == "buttons":
-        assert app.sel_btn == target
+def test_callouts_one_per_button_on_its_side(app):
+    c = app.map_canvas
+    assert set(app.callout_items) == set(app.buttons) and app.callout_canvas is c
+    assert not app.home_canvas.find_withtag("callout")                  # only the Buttons page has callouts
+    for b, it in app.callout_items.items():
+        assert len(c.find_withtag(f"co:{b}")) == 3                       # box, button name, function
+        x = geometry.anchor(*geometry.PARTS[b][:2])[0]
+        left = c.bbox(it["box"])[2] < c.winfo_reqwidth() / 2
+        assert left == (x < geometry.WIDTH / 2), b
+    ys = [c.bbox(app.callout_items[b]["box"])[1] for b in ("LT", "LB", "L3", "Down")]
+    assert ys == sorted(ys)                                              # top to bottom like their buttons
 
 
-def test_callout_geometry_and_modes(app):
-    c = app.home_canvas
-    assert len(c.find_withtag("co:LT")) == 2                             # pill + label
-    assert not app.map_canvas.find_withtag("co:LT")                      # only the home drawing has callouts
-    arrow = not theme.SKINS[app.skin].get("line_art")                   # shaded skins add an arrow to each arm
-    assert len(c.find_withtag("b:Up")) == 1 + arrow
-    right = c.bbox("co:RT")
-    assert right[0] > c.bbox("co:LT")[2]
+def test_callout_click_selects_and_shows_the_leader(app):
+    c = app.map_canvas
+    fire(app, c, "co:LB")
+    assert app.sel_btn == "LB" and "LB" in app.press_t
+    it = app.callout_items["LB"]
+    assert c.itemcget(it["box"], "fill") == theme.ACCENT_DEEP and c.itemcget(it["line"], "state") == "normal"
+    other = app.callout_items["RB"]
+    assert c.itemcget(other["box"], "fill") == theme.TILE and c.itemcget(other["line"], "state") == "hidden"
+    app.pad_down.add("RB")
+    app.paint_callouts()
+    assert c.itemcget(other["box"], "fill") == theme.ACCENT and c.itemcget(other["name"], "fill") == theme.BG
+    app.pad_down.discard("RB")
+    app.paint_callouts()
+    assert c.itemcget(other["box"], "fill") == theme.TILE and c.itemcget(other["dot"], "state") == "hidden"
 
 
-@pytest.mark.parametrize("kind", [k for _, k in catalog.SECTIONS] + ["other"])
+def test_callouts_show_the_function(eapp):
+    c = eapp.map_canvas
+    eapp.v["keys"]["Y"].set("Home")
+    eapp.v["keys"]["P2"].set("A")
+    y, pl, a = (eapp.callout_items[b] for b in ("Y", "P2", "A"))
+    assert c.itemcget(y["fn"], "text") == "Home" and c.itemcget(y["fn"], "fill") == theme.ACCENT     # remapped
+    assert c.itemcget(pl["name"], "text") == "PL" and c.itemcget(pl["fn"], "text") == "A"
+    assert c.itemcget(a["fn"], "text") == ""                             # its own function: nothing to add
+    eapp.v["keys"]["Y"].set("Y")
+    assert c.itemcget(y["fn"], "text") == ""
+
+
+@pytest.mark.parametrize("kind", [k for _, k in catalog.SECTIONS] + ["settings", "other"])
 def test_icon_kinds(app, kind, scratch):
     cv = tk.Canvas(scratch)
     app.icon(cv, kind, 50, 50)
@@ -181,7 +220,7 @@ def test_animate_draws_visible_canvas_only(app):
     assert app.home_canvas.itemcget(leds[0], "outline") == off          # not visible: untouched
     app.page = "buttons"
     app.animate()
-    app.page = "profile"                                    # no drawing on this page
+    app.page = "profile"                                    # view drawing: input only, LEDs too
     app.animate()
     assert app.tk.splitlist(app.tk.call("after", "info"))   # re-armed
 
@@ -202,7 +241,7 @@ def test_refresh_mapping_with_doc(eapp):
     eapp.v["keys"]["Y"].set("Home")
     assert eapp._remapped == {"L3", "Y"}
     assert eapp.map_canvas.itemcget(eapp.map_items["L3"]["badge"], "state") == "normal"
-    assert eapp.home_canvas.itemcget(eapp.home_items["Y"]["badge"], "state") == "normal"
+    assert eapp.home_canvas.itemcget(eapp.home_items["Y"]["badge"], "state") == "hidden"    # Buttons page only
     eapp.select_button("Y")
     assert eapp.map_canvas.itemcget(eapp.map_items["Y"]["text"], "fill") == theme.ACCENT      # selected text
     eapp.v["keys"]["Y"].set("Y")
@@ -226,7 +265,8 @@ def test_apply_skin_draws_skin_colors(skinned, name):
     app.apply_skin(name)
     assert app.skin == name
     assert app.map_items is app.ctrl[app.map_canvas][0] and app.home_items is app.ctrl[app.home_canvas][0]
-    assert len(app.ctrl) == 3 and len(app.led_items) == 3 and len(app._imgs) == 3 and len(app.led_glow) == 3
+    n = len(app.page_canvas)
+    assert len(app.ctrl) == n and len(app.led_items) == n and len(app._imgs) == n and len(app.led_glow) == n
     for c, (parts, mode) in app.ctrl.items():
         for pname, p in parts.items():
             assert p["base"] == sk[geometry.ROLES.get(pname, "btn")]
@@ -257,7 +297,7 @@ def test_apply_skin_keeps_interaction_and_leds_swatches(skinned):
     app = skinned
     app.apply_skin("dark")
     app.apply_skin("lilac")
-    assert len(app.led_items) == 3 and sum(1 for c, _ in app.led_items if c is leds_canvas(app)) == 1
+    assert len(app.led_items) == len(app.ctrl) and sum(1 for c, _ in app.led_items if c is leds_canvas(app)) == 1
     cv = leds_canvas(app)
     canvas, item = app.swatches["single7"]
     assert canvas is cv and cv.type(item) == "arc"

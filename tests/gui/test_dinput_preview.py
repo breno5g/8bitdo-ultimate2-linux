@@ -44,7 +44,8 @@ def test_wireless_dinput_without_config_keeps_input_preview(monkeypatch, fake, d
             assert a.active_slot is None and a.home_sub.cget("text") == ""
 
         click(a, a.tiles["sticks"])
-        fire(a, a.home_canvas, "co:Botões_ABXY")
+        click(a, a.home_buttons[0])
+        fire(a, a.home_canvas, "b:A")
         click(a, a.slot_btns[1])
         for button in a.backup_buttons:
             click(a, button)
@@ -72,8 +73,7 @@ def test_poll_switches_to_preview_and_retry_restores_config_controls(mk, fake, m
         pump(a)
         assert a.page == "home" and a.doc is None and a.base is None
         assert a.home_sub.cget("text") == "" and not a.pill.find_withtag("battery")
-        assert a.tiles["buttons"].cget("state") == "disabled"
-        assert all(not b.enabled for b in (*a.slot_btns, *a.backup_buttons))
+        assert all(b.cget("state") == "disabled" for b in a.home_buttons)
         a.pad_down.add("A")
         a.animate()
         paddle = a.home_items["P1"]
@@ -84,7 +84,7 @@ def test_poll_switches_to_preview_and_retry_restores_config_controls(mk, fake, m
         a.read_device(True)
         pump(a)
         assert badge(a) == (None, True) and not a.dinput_info.winfo_manager()
-        assert a.tiles["buttons"].cget("state") == "disabled"
+        assert a.home_buttons[0].cget("state") == "disabled"
 
         # Drive the actual retry timer once after the supported config endpoint comes back.
         link["config"] = True
@@ -94,9 +94,8 @@ def test_poll_switches_to_preview_and_retry_restores_config_controls(mk, fake, m
         a.schedule_retry()
         pump(a, lambda: a.doc is not None and not a.busy)
         assert a.v["name"].get() == "New config" and a._retry_job is None
-        assert a.tiles["buttons"].cget("state") == "normal"
-        assert all(b.enabled for b in (*a.slot_btns, *a.backup_buttons))
-        click(a, a.tiles["buttons"])
+        assert all(b.cget("state") == "normal" for b in a.home_buttons)
+        click(a, a.home_buttons[0])
         assert a.page == "buttons"
     finally:
         link["config"] = True
@@ -109,7 +108,7 @@ def test_successful_config_read_wins_over_dinput_discovery(mk, monkeypatch):
     monkeypatch.setattr(discovery, "find_dinput_wireless", lambda: True)
     a = mk()
     assert a.doc is not None and not a.dinput_info.winfo_manager()
-    assert a.tiles["buttons"].cget("state") == "normal"
+    assert a.home_buttons[0].cget("state") == "normal"
 
 
 def test_pending_edits_cancelled_when_other_model_replaced_by_dinput(mk, monkeypatch):
@@ -149,8 +148,8 @@ def test_restore_aborts_if_controller_switches_during_confirmation(mk, tmp_path,
 
 
 @pytest.mark.parametrize("lang,words", [
-    ("pt", ("configurações", "perfil", "backups", "analógicos")),
-    ("en", ("Settings", "Profile", "restore", "sticks")),
+    ("pt", ("configurações", "configurações", "analógicos")),
+    ("en", ("Settings", "Settings", "sticks")),
 ])
 def test_preview_hover_help_and_reload(monkeypatch, fake, lang, words):
     monkeypatch.setenv("LANGUAGE", lang)
@@ -168,13 +167,13 @@ def test_preview_hover_help_and_reload(monkeypatch, fake, lang, words):
         a.deiconify()
         a.show_dinput()
         a.update()
-        tile, profile, backup = a.tiles["sticks"], a.slot_btns[0], a.backup_buttons[0]
+        tile, profile = a.home_buttons
         # A tooltip for a control at the bottom of the screen must fit above it.
         bottom = a.winfo_screenheight() - 2
         with monkeypatch.context() as patch:
-            patch.setattr(backup, "winfo_rooty", lambda: bottom)
+            patch.setattr(profile, "winfo_rooty", lambda: bottom)
             a.preview_tip.hide()
-            a.preview_tip._show(backup, "Backup", 0)
+            a.preview_tip._show(profile, "Profile", 0)
             popup = a.preview_tip.window
             popup.update_idletasks()
             assert popup.winfo_rooty() + popup.winfo_reqheight() <= bottom
@@ -186,11 +185,8 @@ def test_preview_hover_help_and_reload(monkeypatch, fake, lang, words):
         tile.event_generate("<Leave>")
         assert pending and pending not in a.tk.call("after", "info") and not tip_text()
         monkeypatch.setattr(theme, "TOOLTIP_MS", 1)
-        assert tile.itemcget("bg", "disabledfill") != tile.itemcget("bg", "fill")
-        assert a.home_canvas.itemcget("co:LT", "state") == "disabled"
-        for pill in (*a.slot_btns, *a.backup_buttons):
-            assert pill.itemcget(pill.find_all()[0], "fill") == theme.DISABLED_FILL
-        for widget, word in zip((tile, profile, backup, a.home_canvas), words):
+        assert tile.itemcget("bg", "disabledfill") != tile.itemcget("bg", "fill") and tile.cget("state") == "disabled"
+        for widget, word in zip((tile, profile, a.home_canvas), words):
             widget.event_generate("<Enter>", x=5, y=5)
             pump(a, tip_text)
             text, = tip_text()
@@ -202,16 +198,14 @@ def test_preview_hover_help_and_reload(monkeypatch, fake, lang, words):
         profile.event_generate("<Enter>")
         pump(a, tip_text)
         reload = next(w for w in walk(a) if isinstance(w, widgets.Pill) and w.text in ("Reload", "Recarregar"))
-        assert reload.enabled
         click(a, reload)
         pump(a)
         assert a.doc is not None and not a.preview_only and not tip_text()
         a.preview_tip._show(tile, "stale hover", 0)
         assert not tip_text()
-        assert a.home_canvas.itemcget("co:LT", "state") == "normal"
         tile.event_generate("<Enter>")
-        pump(a, lambda: tile.itemcget("bg", "fill") == theme.TILE_HI)
+        pump(a, lambda: tile.itemcget("bg", "fill") != theme.ACCENT_DEEP)
         tile.event_generate("<Button-1>")
-        assert a.page == "sticks" and not tip_text()
+        assert a.page == "buttons" and not tip_text()
     finally:
         a.destroy()

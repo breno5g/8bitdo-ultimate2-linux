@@ -62,7 +62,8 @@ def test_reads_and_adapts_the_window(btapp, mk):
     assert not mapped(a.xr_card) and "P1/P2" in a.map_help.cget("text") and a.colors == {}
     assert part_xy(a, "P3") is None and part_xy(a, "P1") is not None
     x, y, _r = PARTS["B"][1]                                     # A sits where the Xbox layout has B (right)
-    assert a.map_canvas.coords(part_xy(a, "A")["body"])[0] == pytest.approx((x - 15) * a.s)
+    ox, _picture, zoom = a.ctrl_spec[a.map_canvas]
+    assert a.map_canvas.coords(part_xy(a, "A")["body"])[0] == pytest.approx((x - 15 + ox) * a.s * zoom)
     assert a.v["keys"]["A"].get() == "B" and "firmware 1.02" in a.fw_label.cget("text")
     assert "Ultimate Bluetooth (config mode)" in a.info_label.cget("text")
     a.set_model(models.ULTIMATE_BT)                                            # same model again: nothing to do

@@ -5,12 +5,14 @@ always accessed as ``theme.NAME`` so they can be changed in one place (and patch
 """
 import tkinter.font as tkfont
 
-# palette
+# palette of the official 8BitDo Ultimate Software V2 (see DESIGN.md)
 BG, TILE, TILE_HI, LINE, FG, MUTED, ACCENT, DANGER, WARN = (
-    "#1b1b1b", "#262626", "#313131", "#3c3c3c", "#ececec", "#8c8c8c", "#4cd964", "#ff6b6b", "#ffcc66")
-BODY_FILL, SEL_FILL = "#222222", "#1d3524"
-DISABLED_FILL = "#202020"
-CALLOUT_FILL, CALLOUT_LINE, CALLOUT_DOT = "#1d1733", "#7c5cd6", "#b9a1ec"
+    "#171717", "#262626", "#333333", "#4c4c4c", "#ffffff", "#989898", "#80d5ff", "#e94141", "#db9b34")
+SUBTLE = "#bbbbbb"               # the official app's titles: device name, tab labels
+ACCENT_DEEP = "#296785"          # filled controls: switch on, primary button, selected callout
+BODY_FILL, SEL_FILL = "#212121", "#1f3a48"
+DISABLED_FILL = "#1c1c1c"
+CALLOUT_FILL, CALLOUT_LINE, CALLOUT_DOT = TILE, LINE, ACCENT
 
 # timings (ms) and the ripple duration (s)
 AUTOSAVE_MS, POLL_MS, FRAME_MS = 400, 2500, 33
@@ -19,7 +21,7 @@ TOOLTIP_MS = 500
 PULSE = 0.35
 
 FAMILY = "Sans"          # replaced at startup by pick_family()
-PREFERRED_FAMILIES = ("Inter", "Cantarell", "Noto Sans", "DejaVu Sans")
+PREFERRED_FAMILIES = ("MiSans", "MiSans Latin", "Inter", "Cantarell", "Noto Sans", "DejaVu Sans")
 
 
 def pick_family(root):
