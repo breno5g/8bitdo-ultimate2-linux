@@ -11,12 +11,13 @@ src/ultimate2/
 ├── cli.py          u2ctl (argparse)
 └── gui/
     ├── theme.py        palette (the official app's, see DESIGN.md), fonts, timings, controller skins
-    ├── official.py     controller renders read at run time from an installed official app (.NET bundle, WPF resources)
+    ├── official.py     renders and icons read at run time from an installed official app (.NET bundle, WPF resources)
     ├── catalog.py      UI vocabulary: sections, remap targets, gyro keys, LED colour targets
     ├── geometry.py     controller drawing coordinates (parts, LED rings), callout sizes, hit testing
     ├── drawing.py      rounded shapes, gradient fill, colour maths, LED effect preview
-    ├── widgets.py      Pill, panel, field, Slider, RangeSlider, Toggle, ScrollColumn, ColorPicker
-    ├── controller.py   ControllerView mixin: official render or vector drawing, Mapping labels, stick/trigger overlays, animation
+    ├── widgets.py      Pill, panel, field, Slider, RangeSlider, Toggle, Dropdown, ScrollColumn, ColorPicker
+    ├── controller.py   ControllerView mixin: official render or vector drawing, Mapping labels and leaders, animation
+    ├── overlays.py     Overlays mixin: the live Sticks, Triggers and Vibration overlays measured on the official app
     ├── pages.py        Pages mixin: home, Profiles, Firmware, settings header + tabs, settings pages, picker, gear dialog
     ├── editor.py       Editor mixin: config dict <-> Tk variables, LED colour targets
     ├── sync.py         DeviceSync mixin: worker-thread I/O, auto-save, polling, theme, backups

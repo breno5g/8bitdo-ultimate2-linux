@@ -51,7 +51,9 @@ def part(a, name):
 
 
 def chips(a):
-    return [w.text for w in a.map_chips[0].winfo_children()[0].winfo_children()]
+    """Every function of the picker (its other functions shown too)."""
+    a.build_map_chips(True)
+    return a.picker_shown
 
 
 def test_reads_and_adapts_the_window(u24app, mk):
@@ -59,16 +61,16 @@ def test_reads_and_adapts_the_window(u24app, mk):
     assert a.model is models.ULTIMATE_24G and a.title() == "8BitDo Ultimate 2.4G — Linux"
     assert [s["name"] for s in a.doc["slots"]] == ["Linux", "Perfil 2", "Perfil 3"] and a.sel_btn == "A"
     assert not mapped(a.tiles["gyro"]) and not mapped(a.tiles["leds"]) and not mapped(a.xr_card)
-    assert part(a, "P3") is None and part(a, "P1") is not None and "P1/P2" in a.map_help.cget("text")
+    assert part(a, "P3") is None and part(a, "P1") is not None and "P1" in a.label_items and "P3" not in a.label_items
     x, _y, _r = PARTS["A"][1]                                   # Xbox face layout, like the Ultimate 2
     ox, _picture, zoom = a.ctrl_spec[a.map_canvas]
     assert a.map_canvas.coords(part(a, "A")["body"])[0] == pytest.approx((x - 15 + ox) * a.s * zoom)
-    assert "Swap" not in chips(a) and "LS↑" not in chips(a) and "P3" not in chips(a) and "Auto" in chips(a)   # glyphs
-    assert "2.04" in a.fw_label.cget("text") and a.fw_name.cget("text") == a.model.name and "Ultimate 2.4G receiver" in a.info_label.cget("text")
+    assert "Swap" not in chips(a) and "LS_Up" not in chips(a) and "P3" not in chips(a) and "TurboAuto" in chips(a)
+    assert "2.04" in a.fw_label.cget("text") and a.fw_name.cget("text") == f"{a.model.name} Controller" and "Ultimate 2.4G receiver" in a.info_label.cget("text")
     a.select_slot(1)
     assert (a.v["keys"]["P1"].get(), a.v["keys"]["Star"].get()) == ("RB", "Menu")
     b = mk(BACKUP)                                              # an Ultimate 2 afterwards: its functions come back
-    assert b.model is models.ULTIMATE2 and "LS↑" in chips(b) and part(b, "P3") is not None
+    assert b.model is models.ULTIMATE2 and "LS_Up" in chips(b) and part(b, "P3") is not None
 
 
 def test_remap_saves_the_whole_record(u24app, u24fake, monkeypatch):

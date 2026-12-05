@@ -16,6 +16,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Every page shows the controller live (sticks and presses), not only the home, Buttons and LEDs pages.
 * Backup / Restore moved to the Profiles page, the language to the gear's dialog; the status line keeps Reload.
 * `tools/shots.py` renders every page against the emulated controller (README screenshots, reviews).
+* Pixel parity with the official app, measured on its screenshots and on a recording of it reacting to a real
+  controller, and checked by a blind reviewer (`docs/PARIDADE.md`): Arial like the official app under Wine, its icons,
+  glyphs, tab icons, slot icons and back arrow from the installed copy, its exact positions and sizes, antialiased
+  pills, switches and slider thumbs, the Mapping page's leader routes and labelled back render, the picker's own
+  glyphs, the Firmware page's device cards. Live overlays like the original: stick disks of fixed size with the
+  deflection beside the cursor, trigger arcs with the cursor climbing them and the pressure beside it, vibration rings
+  while a trigger is held; no press highlights on the settings pages.
+* Fixed: the current profile's name in the header showed nothing when the name was emptied; a redrawn controller kept
+  the previous drawing's live overlay.
 
 ## 0.1.0-beta.8 — 2026-10-22
 

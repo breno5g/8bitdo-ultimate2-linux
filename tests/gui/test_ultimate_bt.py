@@ -56,10 +56,10 @@ def part_xy(a, name):
 
 def test_reads_and_adapts_the_window(btapp, mk):
     a = btapp
-    assert a.model is models.ULTIMATE_BT and a.title() == "8BitDo Ultimate Bluetooth — Linux" and a.home_title.cget("text") == "Ultimate Bluetooth"
+    assert a.model is models.ULTIMATE_BT and a.title() == "8BitDo Ultimate Bluetooth — Linux" and a.home_title.cget("text") == "Ultimate Bluetooth Controller"
     assert a.doc["gamepad_mode"] == 3 and a.active_slot == 6 and a.base == CONFIG_BT and a.sel_btn == "A"
     assert not mapped(a.tiles["gyro"]) and not mapped(a.tiles["leds"]) and mapped(a.tiles["buttons"])
-    assert not mapped(a.xr_card) and "P1/P2" in a.map_help.cget("text") and a.colors == {}
+    assert not mapped(a.xr_card) and "P1" in a.label_items and "P3" not in a.label_items and a.colors == {}
     assert part_xy(a, "P3") is None and part_xy(a, "P1") is not None
     x, y, _r = PARTS["B"][1]                                     # A sits where the Xbox layout has B (right)
     ox, _picture, zoom = a.ctrl_spec[a.map_canvas]
@@ -69,7 +69,7 @@ def test_reads_and_adapts_the_window(btapp, mk):
     a.set_model(models.ULTIMATE_BT)                                            # same model again: nothing to do
     b = mk(BACKUP)                                               # an Ultimate 2 afterwards: everything comes back
     assert b.model is models.ULTIMATE2 and mapped(b.tiles["gyro"]) and mapped(b.xr_card) and part_xy(b, "P3") is not None
-    assert b.title() == "8BitDo Ultimate 2 — Linux" and "L4/R4" in b.map_help.cget("text")
+    assert b.title() == "8BitDo Ultimate 2 — Linux" and "P3" in b.label_items
 
 
 def test_remap_saves_the_whole_record(btapp, btfake, monkeypatch):

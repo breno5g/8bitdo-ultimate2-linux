@@ -23,8 +23,13 @@ def test_mirror():
 
 def test_rounded(scratch):
     cv = tk.Canvas(scratch)
-    item = drawing.rounded(cv, 0, 0, 20, 20, 5, fill="red")
+    item = drawing.rounded(cv, 0, 0, 20, 10, 5, fill="red")
     assert cv.type(item) == "polygon"
+    pts = cv.coords(item)
+    assert min(pts[::2]) == 0 and max(pts[::2]) == 20 and min(pts[1::2]) == 0 and max(pts[1::2]) == 10
+    assert pts[:2] == [15, 0]                               # a pill: the top edge starts where the right arc does
+    big = drawing.rounded(cv, 0, 0, 20, 10, 50)              # the radius never exceeds half the shorter side
+    assert cv.coords(big)[:2] == [15, 0]
 
 
 C = {"dyn_color": "#ff0000ff", "dyn_bg": "#0000ff", "hot_color": "#00ff00", "hot_bg": "#000000",

@@ -78,11 +78,35 @@ DETAILS = [((60, 168), (36, 233), (26, 280), (34, 318)), ((380, 168), (404, 233)
            ((84, 306), (118, 250), (136, 240), (304, 240), (322, 250), (356, 306))]
 
 CALLOUT_ROOM = 110               # Buttons page: room for the function labels on each side of the drawing
-# buttons on the back view of the Buttons page (official back render only), in label order: left column (the pad's
-# right side, seen from behind) then right column; anchor points in pixels of the official 960x740 back render
-BACK_LEFT, BACK_RIGHT = ("RB", "RT", "P4", "P1"), ("LB", "LT", "P3", "P2")
-BACK_ANCHORS = {"RB": (250, 50), "RT": (150, 95), "P4": (292, 46), "P1": (262, 335),
-                "LB": (710, 50), "LT": (810, 95), "P3": (668, 46), "P2": (698, 335)}
+# the official Mapping page's labels over its front and back renders (the back view shows the shoulders and paddles):
+# button -> (centre of the glyph, leader polyline), in pixels of the official 960x740 render, measured on the official
+# app (horizontal from the label, then 45-degree turns)
+OFFICIAL_LEADERS = {
+    "front": {
+        "Select": ((-146, 102), ((-97, 102), (340, 102), (356, 118))),
+        "L3": ((-146, 201), ((-97, 201), (199, 201))),
+        "Up": ((-146, 301), ((-97, 301), (354, 301))),
+        "Left": ((-146, 401), ((-97, 401), (263, 401), (295, 369))),
+        "Right": ((-146, 501), ((-97, 501), (221, 501), (352, 369), (402, 369))),
+        "Down": ((-146, 600), ((-97, 600), (175, 600), (354, 421))),
+        "Start": ((1111, 102), ((1061, 102), (630, 102), (616, 118))),
+        "Y": ((1111, 201), ((1061, 201), (883, 201), (827, 146), (791, 146))),
+        "B": ((1111, 301), ((1061, 301), (931, 301), (857, 227))),
+        "X": ((1111, 401), ((1061, 401), (931, 401), (753, 223), (722, 223))),
+        "A": ((1111, 501), ((1061, 501), (995, 501), (787, 293))),
+        "R3": ((1111, 600), ((1061, 600), (837, 600), (618, 381))),
+    },
+    "back": {
+        "RB": ((-150, 44), ((-100, 44), (160, 44))),
+        "RT": ((-150, 140), ((-100, 140), (120, 140), (160, 100))),
+        "P4": ((-150, 240), ((-100, 240), (100, 240), (278, 62))),
+        "P1": ((-150, 344), ((-100, 344), (240, 344))),
+        "LB": ((1110, 44), ((1060, 44), (790, 44))),
+        "LT": ((1110, 140), ((1060, 140), (830, 140), (790, 100))),
+        "P3": ((1110, 240), ((1060, 240), (850, 240), (672, 62))),
+        "P2": ((1110, 344), ((1060, 344), (720, 344))),
+    },
+}
 
 
 def drawing(key):

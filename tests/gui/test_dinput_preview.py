@@ -41,7 +41,7 @@ def test_wireless_dinput_without_config_keeps_input_preview(monkeypatch, fake, d
             buttons, _, a.dinput_battery = live_input.decode_dinput(bytes.fromhex(packet))
             assert not buttons and a.dinput_battery == capacity
             a.show_dinput()
-            assert a.active_slot is None and a.home_sub.cget("text") == ""
+            assert a.active_slot is None
 
         click(a, a.tiles["sticks"])
         click(a, a.home_buttons[0])
@@ -72,7 +72,7 @@ def test_poll_switches_to_preview_and_retry_restores_config_controls(mk, fake, m
         a.poll()
         pump(a)
         assert a.page == "home" and a.doc is None and a.base is None
-        assert a.home_sub.cget("text") == "" and not a.pill.find_withtag("battery")
+        assert not a.pill.find_withtag("battery")
         assert all(b.cget("state") == "disabled" for b in a.home_buttons)
         a.pad_down.add("A")
         a.animate()

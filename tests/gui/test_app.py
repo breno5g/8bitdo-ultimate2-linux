@@ -7,9 +7,9 @@ from .conftest import badge, make_app, pump
 
 
 def test_family_resolution(monkeypatch):
-    a = make_app(monkeypatch, ["DejaVu Sans", "Inter"])
+    a = make_app(monkeypatch, ["DejaVu Sans", "Arimo"])
     try:
-        assert theme.FAMILY == "Inter" and a.font(10)[0] == "Inter"
+        assert theme.FAMILY == "Arimo" and a.font(10)[0] == "Arimo"
     finally:
         a.destroy()
 

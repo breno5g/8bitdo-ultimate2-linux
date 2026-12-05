@@ -4,8 +4,8 @@ import pytest
 from ultimate2.gui import catalog, geometry, theme
 
 
-@pytest.mark.parametrize("families,expected", [([], "Sans"), (["Foo", "Noto Sans", "Cantarell"], "Cantarell"),
-                                               (["DejaVu Sans", "Inter"], "Inter")])
+@pytest.mark.parametrize("families,expected", [([], "Sans"), (["Foo", "Noto Sans", "Arimo"], "Arimo"),
+                                               (["DejaVu Sans", "Liberation Sans"], "Liberation Sans")])
 def test_pick_family(monkeypatch, families, expected):
     monkeypatch.setattr(theme.tkfont, "families", lambda root=None: families)
     assert theme.pick_family(None) == expected

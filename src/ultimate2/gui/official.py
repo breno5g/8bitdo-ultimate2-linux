@@ -21,7 +21,16 @@ ASSEMBLY = "8BitDo Ultimate Software V2.dll"
 BUNDLE_SIG = bytes.fromhex("8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae")
 RESOURCES_MAGIC = struct.pack("<I", 0xBEEFCACE)
 
-# picture name -> resource name inside the assembly (lower case, as WPF stores it)
+# function -> the official app's glyph of it (resource/mapping/mapping_<glyph>_<state>.png)
+FUNCTION_GLYPHS = {"A": "a", "B": "b", "X": "x", "Y": "y", "LB": "l1", "RB": "r1", "LT": "l2", "RT": "r2", "L3": "l3",
+                   "R3": "r3", "Select": "view", "Start": "menu", "Home": "home", "Screenshot": "screenshot",
+                   "Up": "up", "Down": "down", "Left": "left", "Right": "right", "None": "null", "TurboAuto": "autoturbo",
+                   "P1": "pr", "P2": "pl", "P3": "l4", "P4": "r4",
+                   **{f"{s}_{d}": f"{s.lower()}{d.lower()}" for s in ("LS", "RS") for d in ("Up", "Down", "Left", "Right")}}
+# settings tab -> the official app's menu icon (resource/menu/<icon>_<normal|selection>.png)
+TAB_ICONS = {"buttons": "mapping", "sticks": "stick", "triggers": "trigger", "rumble": "vibration", "leds": "led",
+             "gyro": "axis"}
+# asset name -> resource name inside the assembly (lower case, as WPF stores it)
 PICTURES = {
     "home": "resource/selectplatform/ultimate_2_4_2.png",
     "front": "resource/mapping/ultimate2_mapping.png",
@@ -29,8 +38,25 @@ PICTURES = {
     "triggers": "resource/trigger/ultimate2_trigger.png",
     "rumble": "resource/vibration/ultimate2_vibration.png",
     "leds": "resource/led/ultimate2_led.png",
-    "back": "resource/mapping/back_ultimate2.png",
+    "back": "resource/mapping/back_ultimate2_1.png",            # the variant with its label, like the official app
+    **{f"glyph-{fn}-{st}": f"resource/mapping/mapping_{g}_{st}.png" for fn, g in FUNCTION_GLYPHS.items()
+       for st in ("normal", "enter", "selection")},
+    **{f"pick-{fn}-{st}": f"resource/mapping/setmapping/settingmapping_{g}_{st}.png" for fn, g in FUNCTION_GLYPHS.items()
+       for st in ("normal", "enter")},                  # the function picker's own glyphs
+    **{f"tab-{k}-{st}": f"resource/menu/{icon}_{st}.png" for k, icon in TAB_ICONS.items() for st in ("normal", "selection")},
+    **{f"slot-{n}-{st}": f"resource/platform/conplat_{n}{st}.png" for n in (1, 2, 3) for st in ("normal", "selection")},
+    **{f"vib-{n}": f"resource/vibration/vibration_highlight_{n}.png" for n in range(1, 6)},
+    "platform": "resource/platform/plat_window.png",
+    "arrow": "resource/mainpage/back_enter.png", "arrow-hover": "resource/mainpage/back_normal.png",
+    "gear": "resource/setting.png",
+    "help": "resource/mainpage/answer_normal.png", "help-hover": "resource/mainpage/answer_enter.png",
+    "tile-profiles": "resource/selectplatform/jp_setting.png", "tile-firmware": "resource/selectplatform/update.png",
+    "link-receiver": "resource/selectplatform/recevier.png", "link-usb": "resource/selectplatform/usb.png",
+    "fw-pad": "resource/selectplatform/ultimatec2_outlineselection.png",
+    "fw-receiver": "resource/selectplatform/jp_usboutlinenormal.png",
+    "cursor": "resource/sticks/sticks_cursor.png",
 }
+CACHE_VERSION = 5                # bump when PICTURES grows: older caches are extracted again
 # Wine prefixes searched under $HOME (glob patterns ending at the "Program Files" folders)
 PREFIXES = (".wine*/drive_c/Program Files*", ".local/share/wineprefixes/*/drive_c/Program Files*",
             ".local/share/bottles/bottles/*/drive_c/Program Files*",
@@ -153,11 +179,12 @@ def cache_dir(exe):
     """Cache folder of one build of the official app (another install or update gets a new one)."""
     st = os.stat(exe)
     base = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
-    return os.path.join(base, "ultimate2", "official", f"{st.st_size}-{int(st.st_mtime)}")
+    return os.path.join(base, "ultimate2", "official", f"{st.st_size}-{int(st.st_mtime)}-{CACHE_VERSION}")
 
 
 def pictures(exe=None):
-    """``{picture: path}`` of the official renders available on this machine (``{}`` without the official app)."""
+    """``{asset: path}`` of the official renders and icons available on this machine (``{}`` without the
+    official app)."""
     exe = exe or find_app()
     if not exe:
         return {}
@@ -170,3 +197,4 @@ def pictures(exe=None):
     except (OSError, ValueError, struct.error, zlib.error) as e:
         print(f"u2gui: official app pictures unavailable ({exe}): {e}", file=sys.stderr)
         return {}
+

@@ -4,26 +4,11 @@ import sys
 import time
 
 import pytest
-from PIL import Image
 
 from ultimate2 import models
 from ultimate2.gui import controller, geometry, official, theme
 
 from .conftest import fire, make_app
-
-
-@pytest.fixture(scope="module")
-def renders(tmp_path_factory):
-    """A front render (opaque body inside transparent margins) and a top/back view, at a tenth of the real size."""
-    d = tmp_path_factory.mktemp("renders")
-    front = Image.new("RGBA", (96, 74), (0, 0, 0, 0))
-    front.paste((240, 240, 240, 255), (1, 4, 96, 71))
-    front.save(d / "front.png")
-    top = Image.new("RGBA", (96, 74), (0, 0, 0, 0))
-    top.paste((200, 200, 200, 255), (0, 4, 96, 71))
-    top.save(d / "top.png")
-    pics = {k: str(d / "front.png") for k in controller.FRONT_PICTURES}
-    return {**pics, "triggers": str(d / "top.png"), "back": str(d / "top.png")}
 
 
 @pytest.fixture
@@ -42,15 +27,14 @@ def test_pages_draw_the_render_with_the_parts_on_top(papp):
         assert len(c.find_withtag("photo")) == 1, page
         leds = next(items for cv, items in papp.led_items if cv is c)
         assert len(leds) == (24 if mode == "leds" else 0) and papp.led_glow[c] == []
-        if page == "triggers":                                           # top view: nothing laid over
-            assert parts == {} and len(c.find_withtag("arcs")) == 4
+        if page == "triggers":                                           # top view: nothing laid over but the arcs
+            assert parts == {} and set(papp.overlay_items[c]) == {"LT", "RT"}
             continue
         assert set(parts) == set(geometry.PARTS) - set(controller.PHOTO_HIDDEN), page
         assert all(p["base"] == ("", "", "") for p in parts.values())
-        assert len(parts["L3"]["extra"]) == (mode == "view")             # stick position dot on the input pages
     c = papp.map_canvas
     front = {b for b, it in papp.label_items.items() if it["canvas"] is c}
-    assert front == set(papp.buttons) - set(controller.UNLABELLED)       # like the official front view
+    assert front == set(geometry.OFFICIAL_LEADERS["front"])              # like the official front view
     assert c.find_withtag("callout")[0] > c.find_withtag("photo")[0]     # leaders over the render
 
 
@@ -58,10 +42,12 @@ def test_back_view_labels_the_shoulders_and_paddles(papp):
     c = papp.map_back
     assert papp.ctrl[c] == ({}, "back") and c.find_withtag("photo")
     back = {b for b, it in papp.label_items.items() if it["canvas"] is c}
-    assert back == set(controller.BACK_BUTTONS)
+    assert back == set(geometry.OFFICIAL_LEADERS["back"])
     photo = papp.photo("back", papp.ctrl_spec[c][2])
-    end = c.coords(papp.label_items["P1"]["line"])[-2:]
-    assert end == pytest.approx(list(papp.render_point(c, photo, *geometry.BACK_ANCHORS["P1"])))
+    label, points = geometry.OFFICIAL_LEADERS["back"]["P1"]
+    down = lambda xy: [xy[0], xy[1] + controller.LEADER_DY["back"] * papp.s]     # where the official lines sit
+    assert c.coords(papp.label_items["P1"]["line"])[-2:] == pytest.approx(down(papp.render_point(c, photo, *points[-1])))
+    assert c.coords(papp.label_items["P1"]["text"]) == pytest.approx(down(papp.render_point(c, photo, *label)))
     fire(papp, c, "co:LT")
     assert papp.sel_btn == "LT" and papp.page == "picker"
 
@@ -71,7 +57,7 @@ def test_back_view_buttons_shown_with_a_back_render(monkeypatch, renders):
     a = make_app(monkeypatch)
     try:
         assert a.pictures == renders and not a.skin_row.winfo_manager()  # no drawing colour with the renders
-        assert a.view_row.winfo_manager() == "pack" and a.page_canvas["home"].find_withtag("photo")
+        assert a.view_row.winfo_manager() == "place" and a.page_canvas["home"].find_withtag("photo")
     finally:
         a.destroy()
 
@@ -115,29 +101,19 @@ def test_click_on_the_render_hits_the_part_under_it(papp):
 
 
 def test_parts_over_the_render_only_get_outlines(papp):
-    c, parts = papp.map_canvas, papp.map_items
+    c, parts = papp.home_canvas, papp.home_items
     papp.sel_btn = "B"
-    papp._remapped = {"A"}
     papp.pad_down.add("Y")
     papp.pad_axes.update({0: 32767, 1: 0})
-    papp.style(c, parts, "map", time.time())
-    assert parts["B"]["st"] == ("", "", "")                             # no selection ring: the picker shows it
+    papp.style(c, parts, "home", time.time())
+    assert parts["B"]["st"] == ("", "", "")                             # no selection ring on the home page
     assert parts["Y"]["st"] == ("", theme.ACCENT, theme.BG) and c.itemcget(parts["Y"]["body"], "fill") == ""
-    assert c.itemcget(parts["A"]["badge"], "state") == "hidden"         # the label says it is remapped
     assert parts["L3"]["off"][0] == pytest.approx(14 * papp.s * papp.ctrl_spec[c][2])    # wider stick travel
+    before = {n: p["st"] for n, p in papp.map_items.items()}
+    papp.style(papp.map_canvas, papp.map_items, "map", time.time())     # the settings pages show no presses
+    assert {n: p["st"] for n, p in papp.map_items.items()} == before
     papp.pad_down.clear()
     papp.pad_axes.clear()
-    papp._remapped = set()
-
-
-def test_stick_disks_follow_the_ranges(papp):
-    c = papp.page_canvas["sticks"]
-    disks = [i for i in c.find_withtag("range") if c.type(i) == "image"]
-    assert len(disks) == 2 and c.find_withtag("range")[0] > c.find_withtag("photo")[0]
-    big = papp.disk(40)
-    assert papp.disk(40) is big and big.width() == 81
-    papp.v["sticks"]["right_end"].set(10)                               # tiny range: the smallest disk
-    assert len([i for i in c.find_withtag("range") if c.type(i) == "image"]) == 2
 
 
 def test_without_a_usable_render_the_drawing_is_used(papp, monkeypatch, tmp_path):

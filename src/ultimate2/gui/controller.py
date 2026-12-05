@@ -4,20 +4,19 @@ import time
 
 from . import theme
 from .catalog import DISPLAY, GLYPHS
-from .drawing import gradient_fill, led_frame, mix, rounded, rr_points, set_color, smooth_outline, stadium
-from .geometry import (BACK_ANCHORS, BACK_LEFT, BACK_RIGHT, BEHIND, BODY, DECOR, DECOR_SQUARE, DETAILS, DPAD_ARM,
-                       DPAD_CENTER, DPAD_CROSS, DPAD_HALF, HEART, HEART_PX, HEIGHT, ROLES, STICK_WELLS, WIDTH, anchor,
-                       drawing, inside)
-from .i18n import _
+from .drawing import (gradient_fill, led_frame, mix, rounded, rr_points, set_color, smooth_image, smooth_outline,
+                      stadium)
+from .geometry import (BEHIND, BODY, DECOR, DECOR_SQUARE, DETAILS, DPAD_ARM,
+                       DPAD_CENTER, DPAD_CROSS, DPAD_HALF, HEART, HEART_PX, HEIGHT, OFFICIAL_LEADERS, ROLES, STICK_WELLS,
+                       WIDTH, anchor, drawing, inside)
 from .theme import ACCENT, BG, BODY_FILL, FG, SEL_FILL, SKINS
 
 # official renders posed like the traced drawing (front view): the drawing's parts are laid over them
 FRONT_PICTURES = ("home", "front", "sticks", "rumble", "leds")
 # parts the front render does not show (the back view of the Buttons page has them)
 PHOTO_HIDDEN = ("LT", "RT", "P1", "P2", "P3", "P4")
-BACK_BUTTONS = BACK_LEFT + BACK_RIGHT
-# not labelled on the front render (Home and Star, like the official app; they stay clickable on it)
-UNLABELLED = BACK_BUTTONS + ("Home", "Star")
+STICK_DISK = (66, 95, 109, 225)
+LEADER_DY = {"front": 1.5, "back": -1}               # px, the official leaders against our placement of the renders      # the Sticks page's disks: nearly opaque, the stick shows through a little
 
 
 class ControllerView:
@@ -35,6 +34,7 @@ class ControllerView:
         right and ``zoom`` scales it (logical units of :mod:`ultimate2.gui.geometry`).
         """
         self.ctrl_spec[c] = (ox, picture, zoom)
+        self.overlay_items.pop(c, None)                     # a redraw drops the old overlay
         photo = self.photo(picture, zoom)
         if mode == "back":                                  # Buttons page, back view: official back render only
             parts = {}
@@ -43,25 +43,44 @@ class ControllerView:
             if photo:
                 c.create_image(ox * self.s * zoom + photo["dx"], photo["dy"], image=photo["img"], anchor="nw",
                                tags="photo")
-                self.labels(c, zoom, [(BACK_LEFT, BACK_RIGHT)], lambda b: self.render_point(c, photo, *BACK_ANCHORS[b]))
+                self.labels(c, zoom, self.official_routes(c, photo, "back"))
         elif photo is None:
             parts = self._draw_vector(c, mode, ox, zoom)
         else:
             parts = self._draw_photo(c, mode, ox, zoom, picture, photo)
         if mode == "map":
-            PARTS, _rings = drawing(self.model.key)
-            shown = [b for b in self.buttons if photo is None or b not in UNLABELLED]
-            spots = {b: anchor(*PARTS[b][:2]) for b in shown}
-            left = sorted((b for b in shown if spots[b][0] < WIDTH / 2), key=lambda b: spots[b][1])
-            right = sorted((b for b in shown if spots[b][0] >= WIDTH / 2), key=lambda b: spots[b][1])
-            s = self.s * zoom
-            self.labels(c, zoom, [(left, right)], lambda b: ((spots[b][0] + ox) * s, spots[b][1] * s))
-        if picture == "sticks":
-            self.stick_ranges(c)
-        elif picture == "triggers" and photo:
-            self.trigger_arcs(c, photo)
+            self.labels(c, zoom, self.official_routes(c, photo, "front") if photo else self.drawn_routes(c, zoom))
         self.ctrl[c] = (parts, mode)
+        if picture == "sticks":
+            self.stick_overlay(c)
+        elif picture == "triggers" and photo:
+            self.trigger_overlay(c, photo)
+        elif picture == "rumble":
+            self.vibration_overlay(c)
         return parts
+
+    def image(self, key, h, opacity=1.0):
+        """Official icon ``key`` (:mod:`ultimate2.gui.official`) ``h`` logical pixels tall, its proportions kept,
+        drawn at ``opacity`` (PhotoImage, cached), or None when the official app or Pillow is missing."""
+        path = self.pictures.get(key)
+        if path is None:
+            return None
+        if (key, h, opacity) not in self._photos:
+            try:
+                from PIL import Image, ImageTk
+                im = Image.open(path).convert("RGBA")
+            except (ImportError, OSError):
+                return None
+            px = max(1, round(h * self.s))
+            im = im.resize((max(1, round(im.width * px / im.height)), px), Image.LANCZOS)
+            if opacity < 1:
+                im.putalpha(im.getchannel("A").point(lambda a: round(a * opacity)))
+            self._photos[(key, h, opacity)] = ImageTk.PhotoImage(im, master=self)
+        return self._photos[(key, h, opacity)]
+
+    def glyph_image(self, fn, state, h):
+        """The official glyph of function ``fn`` in ``state`` (normal, enter or selection), or None."""
+        return self.image(f"glyph-{fn}-{state}", h) or self.image(f"glyph-{fn}-normal", h)
 
     def render_point(self, c, photo, x, y):
         """Canvas point of pixel ``(x, y)`` of an official render drawn on ``c``."""
@@ -115,8 +134,8 @@ class ControllerView:
         if mode == "leds":
             for ring, (x, y, r) in enumerate(RINGS):
                 for i in range(12):
-                    item = c.create_arc(P(x - r, y - r, x + r, y + r), start=90 - 30 * i - 13, extent=26, style="arc",
-                                        outline=SKINS[self.skin]["led_off"], width=5 * s)
+                    item = c.create_arc(P(x - r, y - r, x + r, y + r), start=90 - 30 * i - 13.75, extent=27.5,
+                                        style="arc", outline=SKINS[self.skin]["led_off"], width=11 * s)   # official size
                     key = f"single{ring * 12 + i}"
                     c.tag_bind(item, "<Button-1>", lambda e, k=key: self.pick_color(k))
                     self.swatches[key] = (c, item)
@@ -143,10 +162,7 @@ class ControllerView:
             cx += ox * s
             bx, by = (cx + 14 * s, cy - 6 * s) if shape == "poly" else (box[2], box[1])
             badge = c.create_oval(bx - 3 * s, by - 3 * s, bx + 3 * s, by + 3 * s, fill=ACCENT, outline=BG, state="hidden")
-            extra = []
-            if name in ("L3", "R3") and mode == "view":     # position dot: the stick test of the Sticks page
-                extra = [c.create_oval(cx - 4 * s, cy - 4 * s, cx + 4 * s, cy + 4 * s, fill=ACCENT, outline=BG, tags=tag)]
-            parts[name] = dict(body=part, text=None, icon=[], glow=glow, badge=badge, extra=extra, box=box, shape=shape,
+            parts[name] = dict(body=part, text=None, icon=[], glow=glow, badge=badge, extra=[], box=box, shape=shape,
                                off=(0.0, 0.0), st=None, glowing=False, base=base, pts=pts, photo=True)
             if mode in ("map", "home"):
                 c.tag_bind(tag, "<Button-1>", lambda e, n=name: self.part_clicked(n, mode))
@@ -326,98 +342,84 @@ class ControllerView:
         """Short label of a function, like the glyphs of the official mapping page."""
         return GLYPHS.get(fn, self.display.get(fn, fn))
 
-    def labels(self, c, zoom, columns, point):
-        """Buttons page: the current function of each button in a column on its side of the picture, with a leader
-        to the button (horizontal, then straight to it), like the official app. ``columns``: ``[(left, right)]``
-        button names top to bottom; ``point(button)``: canvas point the leader ends on. Clicking a label opens the
-        function picker of its button."""
-        s, ox = self.s * zoom, self.ctrl_spec[c][0]
-        for left, right in columns:
-            for names, x in ((left, (ox - 48) * s), (right, (ox + WIDTH + 48) * s)):
-                n = len(names)
-                for i, b in enumerate(names):
-                    y = (70 + (i * 200 / (n - 1) if n > 1 else 100)) * s
-                    tx, ty = point(b)
-                    edge = x + (24 if x < tx else -24) * s
-                    bend = tx - 26 * s if x < tx else tx + 26 * s
-                    bend = max(bend, edge) if x < tx else min(bend, edge)
-                    tag = f"co:{b}"
-                    line = c.create_line(edge, y, bend, y, tx, ty, fill=theme.LEADER, width=max(1, round(1.3 * s)),
-                                         tags="callout")
-                    box = c.create_rectangle(x - 22 * s, y - 13 * s, x + 22 * s, y + 13 * s, fill=BG, outline="",
-                                             tags=(tag, "callout"))
-                    text = c.create_text(x, y, text="", fill=theme.GLYPH, font=theme.font(13, "bold"),
-                                         tags=(tag, "callout"))
-                    c.tag_bind(tag, "<Button-1>", lambda e, b=b: (self.flash(b), self.open_picker(b)))
-                    c.tag_bind(tag, "<Enter>", lambda e, b=b: self.hover_label(b, True))
-                    c.tag_bind(tag, "<Leave>", lambda e, b=b: self.hover_label(b, False))
-                    self.label_items[b] = dict(canvas=c, text=text, line=line, box=box, st=None, hover=False)
+    def official_routes(self, c, photo, view):
+        """The official app's labels and leaders over its ``view`` render, in canvas coordinates (see
+        :data:`ultimate2.gui.geometry.OFFICIAL_LEADERS`)."""
+        dy = LEADER_DY[view] * self.s                      # measured: where the official lines sit on screen
+
+        def point(x, y):
+            px, py = self.render_point(c, photo, x, y)
+            return px, py + dy
+        return {b: (point(*label), [point(*p) for p in points]) for b, (label, points) in OFFICIAL_LEADERS[view].items()}
+
+    def drawn_routes(self, c, zoom):
+        """Labels in a column on each side of the vector drawing, top to bottom like their buttons, with a leader
+        (horizontal, then straight to the button)."""
+        ox = self.ctrl_spec[c][0]
+        s = self.s * zoom
+        PARTS, _rings = drawing(self.model.key)
+        spots = {b: anchor(*PARTS[b][:2]) for b in self.buttons}
+        left = sorted((b for b in spots if spots[b][0] < WIDTH / 2), key=lambda b: spots[b][1])
+        right = sorted((b for b in spots if spots[b][0] >= WIDTH / 2), key=lambda b: spots[b][1])
+        step = 230 / max(max(len(left), len(right)) - 1, 1)
+        routes = {}
+        for names, x in ((left, (ox - 69) * s), (right, (ox + WIDTH + 69) * s)):
+            for i, b in enumerate(names):
+                y = (48 + i * step) * s
+                tx, ty = (spots[b][0] + ox) * s, spots[b][1] * s
+                edge = x + (24 if x < tx else -24) * s
+                bend = tx - 26 * s if x < tx else tx + 26 * s
+                bend = max(bend, edge) if x < tx else min(bend, edge)
+                routes[b] = ((x, y), [(edge, y), (bend, y), (tx, ty)])
+        return routes
+
+    def labels(self, c, zoom, routes):
+        """Mapping page: the current function of each button beside the picture, with its leader to the button, like
+        the official app. ``routes``: button -> (label centre, leader points), canvas coordinates. Clicking a label
+        opens the function picker of its button."""
+        s = self.s * zoom
+        for b, ((x, y), points) in routes.items():
+            tag = f"co:{b}"
+            line = c.create_line(*[v for p in points for v in p], fill=theme.LEADER, width=max(1, round(2 * self.s)),
+                                 tags="callout")
+            box = c.create_rectangle(x - 22 * s, y - 16 * s, x + 22 * s, y + 16 * s, fill=BG, outline="",
+                                     tags=(tag, "callout"))
+            text = c.create_text(x, y, text="", fill=theme.GLYPH, font=theme.font(13, "bold"), tags=(tag, "callout"))
+            icon = c.create_image(x, y, state="hidden", tags=(tag, "callout"))
+            c.tag_bind(tag, "<Button-1>", lambda e, b=b: (self.flash(b), self.open_picker(b)))
+            c.tag_bind(tag, "<Enter>", lambda e, b=b: self.hover_label(b, True))
+            c.tag_bind(tag, "<Leave>", lambda e, b=b: self.hover_label(b, False))
+            self.label_items[b] = dict(canvas=c, text=text, icon=icon, line=line, box=box, hover=False, size=37 * zoom)
         if c.find_withtag("photo"):
             c.tag_raise("callout", "photo")          # leaders over the render, under the parts
 
     def hover_label(self, b, on):
         self.label_items[b]["hover"] = on
-        self.label_items[b]["st"] = None
         self.paint_labels()
 
     def paint_labels(self):
-        """Function glyph of each label: white while pressed or hovered, accent when remapped."""
+        """The official glyph of each button's function (white while hovered), or its name when the official app
+        has no glyph for it. Like the official app, pressing a button changes nothing here."""
         for b, it in self.label_items.items():
-            fn = self.v["keys"][b].get()
-            c = it["canvas"]
-            c.itemconfigure(it["text"], text=self.glyph(fn))
-            pressed = b in self.pad_down or fn in self.pad_down
-            st = "hot" if pressed or it["hover"] else "mapped" if b in self._remapped else "base"
-            if st != it["st"]:
-                it["st"] = st
-                c.itemconfigure(it["text"], fill={"hot": FG, "mapped": ACCENT, "base": theme.GLYPH}[st])
-                c.itemconfigure(it["line"], fill=ACCENT if st == "hot" else theme.LEADER)
-
-    def stick_ranges(self, c):
-        """Sticks page: a disk the size of each stick's range around it, with its dead zone, like the official app
-        (translucent over the render; an outline over the drawing)."""
-        c.delete("range")
-        ox, picture, zoom = self.ctrl_spec[c]
-        s = self.s * zoom
-        photo = self.photo(picture, zoom)
-        PARTS, _rings = drawing(self.model.key)
-        for side, part in (("left", "L3"), ("right", "R3")):
-            x, y, _r = PARTS[part][1]
-            cx, cy = (x + ox) * s, y * s
-            r = max(6, 52 * self.v["sticks"][f"{side}_end"].get() / 128) * s
-            dead = 52 * self.v["sticks"][f"{side}_start"].get() / 128 * s
-            if photo:
-                c.create_image(cx, cy, image=self.disk(round(r)), tags="range")
+            fn, c = self.v["keys"][b].get(), it["canvas"]
+            img = self.glyph_image(fn, "enter" if it["hover"] else "normal", it["size"])
+            if img is not None:
+                c.itemconfigure(it["icon"], image=img, state="normal")
+                c.itemconfigure(it["text"], text="")
             else:
-                c.create_oval(cx - r, cy - r, cx + r, cy + r, outline=theme.ACCENT_DEEP, width=max(2, round(2 * s)),
-                              tags="range")
-            if dead > 1:
-                c.create_oval(cx - dead, cy - dead, cx + dead, cy + dead, outline=ACCENT, width=1, tags="range")
-        if photo:
-            c.tag_raise("range", "photo")            # over the render, under the live stick dots
-        else:
-            c.tag_raise("range")
+                c.itemconfigure(it["icon"], state="hidden")
+                c.itemconfigure(it["text"], text=self.glyph(fn), fill=FG if it["hover"] else theme.GLYPH)
 
-    def disk(self, r):
-        """Translucent disk of radius ``r`` pixels (Pillow is there whenever an official render is)."""
-        if ("disk", r) not in self._photos:
-            from PIL import Image, ImageDraw, ImageTk
-            im = Image.new("RGBA", (2 * r + 1, 2 * r + 1), (0, 0, 0, 0))
-            ImageDraw.Draw(im).ellipse((0, 0, 2 * r, 2 * r), fill=(41, 82, 104, 215))
-            self._photos[("disk", r)] = ImageTk.PhotoImage(im, master=self)
-        return self._photos[("disk", r)]
+    def disk(self, r, rim=False):
+        """Translucent, antialiased disk of radius ``r`` pixels; ``rim`` adds the official app's white edge (Pillow is
+        there whenever an official render is)."""
+        d = 2 * r
 
-    def trigger_arcs(self, c, photo):
-        """Triggers page: the official app's accent arcs rising from LT and RT over the top view."""
-        s = self.s * self.ctrl_spec[c][2]
-        x0, y0 = self.ctrl_spec[c][0] * s + photo["dx"], photo["dy"]
-        w, h = photo["img"].width(), photo["img"].height()
-        for side in (1, -1):
-            fx = (lambda t: x0 + t * w) if side == 1 else (lambda t: x0 + (1 - t) * w)
-            pts = (fx(.38), y0 + .17 * h, fx(.27), y0 - .02 * h, fx(.17), y0 - .30 * h)
-            c.create_line(*pts, smooth=True, fill=ACCENT, width=max(2, round(3 * s)), tags="arcs")
-            c.create_oval(pts[0] - 5 * s, pts[1] - 5 * s, pts[0] + 5 * s, pts[1] + 5 * s, fill=FG, outline=ACCENT,
-                          width=max(2, round(2 * s)), tags="arcs")
+        def paint(draw, k):
+            draw.ellipse((0, 0, d * k - 1, d * k - 1), fill=(255, 255, 255, 250) if rim else STICK_DISK)
+            if rim:
+                draw.ellipse((1.2 * k, 1.2 * k, (d - 1.2) * k - 1, (d - 1.2) * k - 1), fill=STICK_DISK)
+        return smooth_image(self, ("disk", r, rim), d, d, paint)
 
     def apply_skin(self, name):
         """Redraw every controller drawing with another skin (chosen from the controller's edition)."""
@@ -506,9 +508,12 @@ class ControllerView:
 
     def style(self, c, parts, mode, now):
         """Per-frame look of each part: pressed > trigger pressure > selected > normal, plus ripple and stick motion.
-        Parts laid over an official render only get outlines: a fill would hide the render."""
+        Over an official render only the home page lights parts (with outlines: a fill would hide the render); its
+        settings pages show no presses, like the official app."""
         s = self.s * self.ctrl_spec.get(c, (0, None, 1))[2]
         for name, p in parts.items():
+            if p.get("photo") and mode != "home":
+                continue
             # the extras (L4/R4/PL/PR) send no input of their own: light them when the function they output arrives
             fn = self.v["keys"][name].get() if name in DISPLAY and not self.preview_only else name
             level = self.trigger_level(fn)
@@ -556,8 +561,7 @@ class ControllerView:
                         if item:
                             c.move(item, dx, dy)
                     p["off"] = (tx, ty)
-        if mode in ("map", "back"):
-            self.paint_labels()
+
 
     def select_button(self, name):
         self.sel_btn = name
@@ -568,12 +572,10 @@ class ControllerView:
         """Badge every button whose function differs from its default; update the side panel."""
         dflt = self._defaults(self.slot)["mapping"] if self.doc else {}
         self._remapped = {b for b in self.buttons if dflt and self.v["keys"][b].get() != dflt[b]}
-        cur = self.v["keys"][self.sel_btn].get()
-        self.map_title.configure(text=_("Botão {}").format(self.display.get(self.sel_btn, self.sel_btn)))
-        self.map_sub.configure(text=_("função atual: {}").format(self.display.get(cur, cur) or "—"))
         now = time.time()
         for c, (parts, mode) in self.ctrl.items():
             self.style(c, parts, mode, now)
+        self.paint_labels()
 
     def animate(self):
         """Live LED preview, button presses and stick motion on the drawing of the visible page."""
@@ -584,6 +586,12 @@ class ControllerView:
             return
         parts, mode = self.ctrl[c]
         self.style(c, parts, mode, now)
+        if self.page == "sticks":
+            self.stick_live(c)
+        elif self.page == "triggers" and c in self.overlay_items:      # the drawing has no top view
+            self.trigger_live(c)
+        elif self.page == "rumble":
+            self.vibration_live(c, now)
         if self.colors:
             frame = led_frame(self.v["theme"].get(), self.colors, self.v["hot_speed"].get(), now)
             halo = mix(SKINS[self.skin]["body"][1], "#000000", .35)

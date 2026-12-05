@@ -10,10 +10,11 @@ BG, TILE, TILE_HI, LINE, FG, MUTED, ACCENT, DANGER, WARN = (
     "#171717", "#262626", "#333333", "#4c4c4c", "#ffffff", "#989898", "#80d5ff", "#e94141", "#db9b34")
 SUBTLE = "#bbbbbb"               # the official app's titles: device name
 ACCENT_DEEP = "#296785"          # filled controls: switch on, selected Front/Back, active profile
-TAB_FG, GLYPH, LEADER = "#b7b7b7", "#8b8b8b", "#4a4a4a"   # tab labels; Buttons page function glyphs and leaders
-ROW_FG, ROW_LINE, ROW_HOVER, DIM = "#a2a2a2", "#282828", "#454545", "#727272"   # Profiles page
+GLYPH, LEADER = "#8b8b8b", "#4a4a4a"   # Buttons page function glyphs and leaders
+ROW_FG, ROW_LINE, ROW_HOVER, DIM, DOTS = "#a2a2a2", "#282828", "#454545", "#727272", "#515151"   # Profiles page
+CARD_LINE = "#5c5c5c"            # Firmware page: the border of a device card that is not selected
+DIALOG_BG, DIALOG_FG, DIALOG_LINE = "#212121", "#d3d3d3", "#707070"   # the Settings dialog
 PANEL, TRACK, SWITCH_OFF, KNOB_OFF = "#232323", "#2e2e2e", "#2b2b2b", "#aaaaaa"
-STICK_DISK = "#3b5663"           # stick range disk over the render
 LINK = "#a1a1a1"                 # the home page's link icon
 BODY_FILL, SEL_FILL = "#212121", "#1f3a48"
 DISABLED_FILL = "#1c1c1c"
@@ -26,7 +27,8 @@ TOOLTIP_MS = 500
 PULSE = 0.35
 
 FAMILY = "Sans"          # replaced at startup by pick_family()
-PREFERRED_FAMILIES = ("MiSans", "MiSans Latin", "Inter", "Cantarell", "Noto Sans", "DejaVu Sans")
+# the official app as it runs under Wine draws its text in Arial (Liberation Sans / Arimo on Linux)
+PREFERRED_FAMILIES = ("Liberation Sans", "Arimo", "Arial", "Noto Sans", "DejaVu Sans")
 
 
 def pick_family(root):
@@ -36,6 +38,14 @@ def pick_family(root):
 
 def font(size, weight="normal"):
     return (FAMILY, size, weight)
+
+
+SCALE = 1.0              # UI scale, set at startup (App.s): the official app's pixels are multiplied by it
+
+
+def px(n, weight="normal"):
+    """Font ``n`` pixels tall in the official app (its sizes are in pixels), at the UI scale."""
+    return (FAMILY, -max(1, round(n * SCALE)), weight)
 
 
 # LED theme names shown in the UI (protocol values: see ultimate2.protocol.THEMES)

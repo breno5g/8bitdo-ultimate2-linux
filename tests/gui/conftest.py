@@ -43,7 +43,7 @@ def badge(app):
     """Connection badge as ``(firmware text or None, red X shown)``."""
     c, fw = app.pill, app.fw_label.cget("text")             # firmware sits in the footer's corner
     x = [i for i in c.find_all() if c.type(i) == "line" and c.itemcget(i, "fill") == theme.DANGER]
-    return (fw.split()[-1] if fw else None), bool(x)
+    return (fw.split()[-1].removeprefix("V") if fw else None), bool(x)      # "... firmware V1.10"
 
 
 def pump(app, cond=None, timeout=5.0):
@@ -94,6 +94,12 @@ def px(img, x, y):
     return None if img.transparency_get(x, y) else tuple(img.get(x, y))
 
 
+def smooth_key(c, item):
+    """Key of the antialiased picture (:func:`ultimate2.gui.drawing.smooth_image`) shown by image item ``item``."""
+    name = c.itemcget(item, "image")
+    return next(k for k, img in c._root()._smooth.items() if str(img) == name)
+
+
 def texts(cv):
     return [cv.itemcget(i, "text") for i in cv.find_all() if cv.type(i) == "text"]
 
@@ -126,6 +132,42 @@ def make_app(monkeypatch, families=None):
 
 
 # ---------------------------------------------------------------- fixtures
+@pytest.fixture(scope="session")
+def renders(tmp_path_factory):
+    """A front render (opaque body inside transparent margins) and a top/back view, at a tenth of the real size."""
+    from PIL import Image
+    from ultimate2.gui import controller
+    d = tmp_path_factory.mktemp("renders")
+    front = Image.new("RGBA", (96, 74), (0, 0, 0, 0))
+    front.paste((240, 240, 240, 255), (1, 4, 96, 71))
+    front.save(d / "front.png")
+    top = Image.new("RGBA", (96, 74), (0, 0, 0, 0))
+    top.paste((200, 200, 200, 255), (0, 4, 96, 71))
+    top.save(d / "top.png")
+    pics = {k: str(d / "front.png") for k in controller.FRONT_PICTURES}
+    return {**pics, "triggers": str(d / "top.png"), "back": str(d / "top.png")}
+
+
+@pytest.fixture(scope="session")
+def icons(tmp_path_factory):
+    """Every official icon (:data:`ultimate2.gui.official.PICTURES` but the renders) as a small grey square."""
+    from PIL import Image
+    from ultimate2.gui import official
+    d = tmp_path_factory.mktemp("icons")
+    Image.new("RGBA", (20, 20), (150, 150, 150, 255)).save(d / "icon.png")
+    return {k: str(d / "icon.png") for k in official.PICTURES}
+
+
+@pytest.fixture
+def oapp(monkeypatch, renders, icons):
+    """A fresh App built over the official app's pictures (fake ones)."""
+    from ultimate2.gui import official
+    monkeypatch.setattr(official, "pictures", lambda: {**icons, **renders})
+    a = make_app(monkeypatch)
+    yield a
+    a.destroy()
+
+
 @pytest.fixture(scope="session", autouse=True)
 def settings_file(tmp_path_factory):
     """Never touch the real ~/.config: the settings file lives in a temp dir (starts absent -> Portuguese UI)."""
@@ -201,6 +243,14 @@ def mk(shared_app, fake):
     yield make
     pump(a)
     clear_timers(a)
+
+
+@pytest.fixture
+def no_pillow(shared_app, monkeypatch):
+    """No Pillow: the antialiased pictures fall back to plain canvas shapes (their cache starts empty)."""
+    import sys
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.setattr(shared_app, "_smooth", {}, raising=False)
 
 
 @pytest.fixture

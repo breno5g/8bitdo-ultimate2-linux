@@ -5,7 +5,6 @@ import sys
 import threading
 import webbrowser
 import tkinter as tk
-import tkinter.font as tkfont
 from tkinter import ttk
 
 from .. import config, device, models
@@ -15,6 +14,7 @@ from .controller import ControllerView
 from .editor import Editor
 from .i18n import _
 from .live_input import PadInput
+from .overlays import Overlays
 from .pages import Pages
 from .sync import DeviceSync
 from .theme import BG, DANGER, DEFAULT_SKIN, EDITION_SKINS, FG, MUTED, SKINS, TILE, WARN
@@ -40,10 +40,11 @@ def save_settings(data):
         pass                       # only a convenience (the interface language)
 
 
-class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
+class App(Pages, ControllerView, Overlays, Editor, DeviceSync, PadInput, tk.Tk):
     """Main window. ``self.v`` holds one Tk variable per editable setting of the selected slot."""
 
     def __init__(self):
+        pictures = official.pictures()            # renders and icons of the official app, when installed
         super().__init__()
         lang = load_settings().get("lang")
         i18n.LANG = lang if lang in i18n.LANGS else i18n.system_lang()
@@ -52,8 +53,8 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
         self.title("8BitDo Ultimate 2 — Linux")
         self.configure(bg=BG)
         theme.FAMILY = theme.pick_family(self)
-        # UI scale from the real font size (desktop DPI/font scaling); 10pt Sans is ~15px tall at 96 dpi
-        self.s = max(1.0, tkfont.Font(root=self, font=theme.font(10)).metrics("linespace") / 15)
+        # UI scale from the desktop DPI: the official app's 1080x780 window is drawn in pixels at 96 dpi
+        self.s = theme.SCALE = max(1.0, float(self.tk.call("tk", "scaling")) * 72 / 96)
         self.doc = None          # decoded config being edited
         self.base = None         # raw config as last read from / written to the controller
         self.slot = 0
@@ -74,9 +75,10 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
         self.ctrl = {}           # canvas -> (parts, mode) of every controller drawing
         self.ctrl_spec = {}      # canvas -> (ox, picture, zoom) it was drawn with (redrawn by apply_skin)
         self.page_canvas = {}    # page -> its controller canvas (the one animate() updates)
-        self.pictures = official.pictures()   # renders of the official app, when it is installed
+        self.pictures = pictures
         self._photos = {}        # (picture, zoom) -> placed render; ("disk", r) -> stick range disk
         self.label_items = {}    # button -> its function label on the Buttons page
+        self.overlay_items = {}  # canvas -> live overlay items of its page (sticks, triggers, vibration)
         self.page = "home"
         self.pad_down = set()    # buttons currently held on the real controller
         self.pad_axes = {}       # js axis number -> value
@@ -131,19 +133,14 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
             return
         self.model = model
         self.title(f"8BitDo {model.short_name} — Linux")
-        self.home_title.configure(text=model.name)
-        self.fw_name.configure(text=model.name)
-        keep = {k for _t, k in sections(model)}
-        for t in self.tiles.values():
-            t.pack_forget()
-        for _t, k in SECTIONS:
-            if k in keep:
-                self.tiles[k].pack(side="left")
-        if not model.xinput_rumble:
-            self.xr_card.pack_forget()
+        self.home_title.configure(text=f"{model.name} Controller")      # the official app's device name
+        self.fw_name.configure(text=f"{model.name} Controller")
+        if model.pad_status:                        # a 2.4G receiver: the official app lists it too
+            self.put(self.fw_cards[1], 121, 248)
         else:
-            self.xr_card.pack(fill="x", pady=(int(4 * self.s), int(12 * self.s)))
-        self.map_help.configure(text=self.map_help_text())
+            self.fw_cards[1].place_forget()
+        self.layout_tabs([k for _t, k in sections(model)])
+        self.show_xr(model.xinput_rumble)
         self.build_map_chips()
         if self.sel_btn not in self.buttons:
             self.sel_btn = "A"
@@ -220,8 +217,6 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
 
     def _build(self):
         s = self.s
-        self.banner_anchor = tk.Frame(self, bg=BG)          # status banners are packed right under it
-        self.banner_anchor.pack(fill="x")
         self.banner, banner_in = panel(self, s, fill=TILE, pady=7)
         self.banner_text = tk.Label(banner_in, bg=TILE, fg=WARN, font=theme.font(9), anchor="w", justify="left",
                                     wraplength=int(860 * s))
@@ -256,7 +251,7 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
         self.status = tk.Label(foot, text="", bg=BG, fg=MUTED, anchor="w", font=theme.font(9))
         self.status.pack(side="left", fill="x", expand=True)
 
-        body = tk.Frame(self, bg=BG)
+        body = self.body = tk.Frame(self, bg=BG)          # status banners are packed right above it
         body.pack(fill="both", expand=True)
         self.pages = {"home": self._p_home(body), "profiles": self._p_profiles(body), "firmware": self._p_firmware(body),
                       "picker": self._p_picker(body)}
@@ -276,7 +271,7 @@ class App(Pages, ControllerView, Editor, DeviceSync, PadInput, tk.Tk):
         self.preview_tip.bind(self.home_canvas, _("Teste os botões e analógicos aqui.") + " " + reconnect)
         for var in self.v["keys"].values():
             var.trace_add("write", lambda *_: self.refresh_mapping())
-        self.v["name"].trace_add("write", lambda *_: (self.slot_name.configure(
+        self.v["name"].trace_add("write", lambda *_a: (self.slot_name.configure(
             text=self.v["name"].get() or _("Perfil {}").format(self.slot + 1)), self.paint_slots()))
         self._watch()
         self.select_slot(0, gather=False)

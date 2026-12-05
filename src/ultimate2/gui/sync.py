@@ -30,14 +30,19 @@ class DeviceSync:
         c, s = self.pill, self.s
         c.delete("all")
         col, w = theme.LINK if state else theme.LINE, max(1, round(2 * s))
-        x, y = 11 * s, 17 * s                                  # Wi-Fi: three arcs over a dot
-        for r in (5, 9.5, 14):
-            c.create_arc(x - r * s, y - r * s, x + r * s, y + r * s, start=50, extent=80, style="arc", outline=col, width=w)
-        c.create_oval(x - 2 * s, y - 2 * s, x + 2 * s, y + 2 * s, fill=col, outline="")
+        x, y = 15 * s, 13 * s
+        img = self.image("link-receiver", 27, .6) if state else None   # drawn at 60 %, like the official app
+        if img is not None:                                    # the official link icon
+            c.create_image(x, y, image=img, tags="link")
+        else:                                                  # Wi-Fi: three arcs over a dot
+            for r in (5, 9.5, 14):
+                c.create_arc(x - r * s, y + 2 * s - r * s, x + r * s, y + 2 * s + r * s, start=50, extent=80,
+                             style="arc", outline=col, width=w)
+            c.create_oval(x - 2 * s, y, x + 2 * s, y + 4 * s, fill=col, outline="")
         if state is None:                                      # red X over the bottom-right of the arcs
             c.create_line(15 * s, 10 * s, 22 * s, 17 * s, fill=DANGER, width=w, capstyle="round")
             c.create_line(15 * s, 17 * s, 22 * s, 10 * s, fill=DANGER, width=w, capstyle="round")
-        self.fw_label.configure(text=_("Versão atual do firmware: {}").format(state[0]) if state and state[0] else "")
+        self.fw_label.configure(text=_("Versão atual do firmware V{}").format(state[0]) if state and state[0] else "")
         if state and state[1] is not None:                   # battery outline, fill to the level, then the %
             battery, px, bw, bh, top = state[1], 32 * s, 22 * s, 11 * s, 6 * s
             c.create_rectangle(px, top, px + bw, top + bh, outline=col, width=max(1, round(1.5 * s)))
@@ -281,7 +286,7 @@ class DeviceSync:
         self.btinfo.pack_forget()
         self.conflict.pack_forget()
         if not self.dinput_info.winfo_manager():
-            self.dinput_info.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), after=self.banner_anchor)
+            self.dinput_info.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), before=self.body)
         self.set_connected((None, self.dinput_battery))
         self.set_status(_("DInput sem fio: apenas teste de entradas."))
         return True
@@ -293,7 +298,7 @@ class DeviceSync:
         on = bool(self.doc and self.model is models.ULTIMATE_24G and self.doc["gamepad_mode"] == 3
                   and discovery.bluetooth_24g())
         if on and not self.conflict.winfo_manager():
-            self.conflict.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), after=self.banner_anchor)
+            self.conflict.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), before=self.body)
         elif not on and self.conflict.winfo_manager():
             self.conflict.pack_forget()
         return on
@@ -339,7 +344,7 @@ class DeviceSync:
             text += " " + _("Bateria: {}%.").format(bt["capacity"])
         self.btinfo_text.configure(text=text)
         if not self.btinfo.winfo_manager():
-            self.btinfo.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), after=self.banner_anchor)
+            self.btinfo.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), before=self.body)
         self.set_status(_("Bluetooth: somente leitura."))
 
     # ------------------------------------------------------------ backups

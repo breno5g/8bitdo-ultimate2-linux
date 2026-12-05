@@ -110,7 +110,7 @@ def test_read_device(app):
     assert "Windows (XInput)" in app.info_label.cget("text") and "/dev/hidraw-fake" in app.info_label.cget("text")
     assert "wired (XInput)" in app.info_label.cget("text") and badge(app) == ("1.10", False)
     assert "salvas automaticamente" in app.status.cget("text")
-    assert app.home_sub.cget("text") == "Perfil ativo no controle: padrão"
+    assert active_row(app) is None                       # the default profile is in use: no slot is blue
 
 
 def test_read_device_unknown_mode_and_info_none(mk, monkeypatch, fake):

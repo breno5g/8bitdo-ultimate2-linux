@@ -4,9 +4,9 @@ import tkinter as tk
 import tkinter.font as tkfont
 
 from . import theme
-from .drawing import hex_to_hsv, hsv_to_hex, rounded, rr_points
+from .drawing import hex_to_hsv, hsv_to_hex, mix, rounded, rr_points, smooth_image
 from .i18n import _
-from .theme import ACCENT, FG, LINE, MUTED, TILE, TILE_HI
+from .theme import ACCENT, BG, FG, LINE, MUTED, TILE, TILE_HI
 
 
 class Tooltip:
@@ -92,7 +92,13 @@ class Pill(tk.Canvas):
         h = int(self["height"])
         r = min(self.radius * self.s if self.radius else h / 2, h / 2)
         self.delete("all")
-        rounded(self, 1, 1, w - 1, h - 1, r, fill=self.fill, outline="")
+        fill = self.fill
+        img = smooth_image(self, ("pill", w, h, r, fill), w, h,
+                           lambda d, k: d.rounded_rectangle((0, 0, w * k - 1, h * k - 1), r * k, fill=fill))
+        if img is not None:
+            self.create_image(0, 0, image=img, anchor="nw")
+        else:
+            rounded(self, 1, 1, w - 1, h - 1, r, fill=fill, outline="")
         cx = (w + self.dot_w) / 2
         if self.dot:
             d = 7 * self.s
@@ -140,13 +146,14 @@ def field(parent, var, width, font, s):
 
 
 class Slider(tk.Canvas):
-    """Flat slider in the official app's style: thin track, accent fill, white pill thumb; bound to an IntVar.
-    ``ticks`` adds a mark and a number under every step (the official vibration sliders)."""
+    """Flat slider in the official app's style: 4 px track, accent fill, white pill thumb; bound to an IntVar.
+    ``ticks`` adds a white mark and a number under every step (the official vibration sliders)."""
 
-    PAD = 9
+    PAD = 20                     # room for the numbers under the thumbs at both ends
+    TRACK_Y = 15.5               # centre of the track; the widget is placed int(TRACK_Y) above it
 
     def __init__(self, parent, var, lo, hi, s, ticks=False):
-        super().__init__(parent, height=int((34 if ticks else 22) * s), bg=parent["bg"], highlightthickness=0,
+        super().__init__(parent, height=int((48 if ticks else 26) * s), bg=parent["bg"], highlightthickness=0,
                          cursor="hand2")
         self.var, self.lo, self.hi, self.s, self.ticks = var, lo, hi, s, ticks
         self.bind("<Configure>", lambda e: self.draw())
@@ -170,19 +177,29 @@ class Slider(tk.Canvas):
 
     def track(self, x1, x2):
         """Track, accent span from ``x1`` to ``x2`` and, with ``ticks``, the step marks and numbers."""
-        s, w, y = self.s, self.winfo_width(), 11 * self.s
+        s, w, y = self.s, self.winfo_width(), self.TRACK_Y * self.s
         pad = self.PAD * s
-        self.create_line(pad, y, w - pad, y, fill=theme.TRACK, width=3 * s, capstyle="round")
-        self.create_line(x1, y, x2, y, fill=ACCENT, width=3 * s, capstyle="round")
+        if self.ticks:                              # its track sits between pixels: half-lit edges, like the official
+            self.create_line(pad, y, w - pad, y, fill=mix(BG, theme.TRACK, .5), width=5 * s)
+            self.create_line(x1, y, x2, y, fill=mix(BG, ACCENT, .5), width=5 * s)
+        self.create_line(pad, y, w - pad, y, fill=theme.TRACK, width=(3 if self.ticks else 4) * s)
+        self.create_line(x1, y, x2, y, fill=ACCENT, width=(3 if self.ticks else 4) * s)
         if self.ticks:
             for v in range(self.lo, self.hi + 1):
                 x = self.x_of(v)
-                self.create_line(x, y - 4 * s, x, y + 4 * s, fill=ACCENT if x <= x2 else theme.TRACK, width=max(1, round(s)))
-                self.create_text(x, y + 15 * s, text=str(v), fill=MUTED, font=(theme.FAMILY, 8))
+                self.create_line(x, y - 7 * s, x, y + 8 * s, fill=FG, width=max(1, round(s)))
+                self.create_text(x, y + 22.5 * s, text=str(v), fill=theme.SUBTLE, font=theme.px(11))
 
     def thumb(self, x):
-        s, y = self.s, 11 * self.s
-        rounded(self, x - 3 * s, y - 8 * s, x + 3 * s, y + 8 * s, 3 * s, fill=FG, outline="")
+        """White pill, 9 x 23 px, a little above the track's centre (antialiased when Pillow is there)."""
+        s, y = self.s, (self.TRACK_Y - 2) * self.s
+        w, h = 9 * s, 23 * s
+        img = smooth_image(self, ("thumb", w, h), w, h,
+                           lambda d, k: d.rounded_rectangle((0, 0, w * k - 1, h * k - 1), w * k / 2, fill=FG))
+        if img is not None:
+            self.create_image(x, y, image=img)
+        else:
+            rounded(self, x - w / 2, y - h / 2, x + w / 2, y + h / 2, w / 2, fill=FG, outline="")
 
     def draw(self):
         self.delete("all")
@@ -195,15 +212,17 @@ class Slider(tk.Canvas):
 
 class RangeSlider(Slider):
     """Two thumbs on one track (start and end of a range, ``start <= end``) with their values under them, like the
-    official stick and trigger ranges. ``start_max`` / ``end_min`` keep each thumb inside the firmware's limits."""
+    official stick and trigger ranges. ``start_min`` / ``start_max`` / ``end_min`` keep the thumbs inside the
+    firmware's limits; ``fmt`` turns a value into the number shown."""
 
-    def __init__(self, parent, start, end, lo, hi, s, fmt=str, start_max=None, end_min=None):
+    def __init__(self, parent, start, end, lo, hi, s, fmt=str, start_min=None, start_max=None, end_min=None):
         self.start, self.end, self.fmt = start, end, fmt
+        self.start_min = lo if start_min is None else start_min
         self.start_max = hi if start_max is None else start_max
         self.end_min = lo if end_min is None else end_min
         self.grab = None
         super().__init__(parent, start, lo, hi, s)
-        self.configure(height=int(40 * s))
+        self.configure(height=int(54 * s))
         end.trace_add("write", lambda *_: self.draw())
         self.bind("<ButtonRelease-1>", lambda e: setattr(self, "grab", None))
 
@@ -213,7 +232,7 @@ class RangeSlider(Slider):
             a, b = self.start.get(), self.end.get()
             self.grab = self.start if abs(v - a) < abs(v - b) or (v < a and a == b) else self.end
         if self.grab is self.start:
-            v = max(self.lo, min(v, self.end.get(), self.start_max))
+            v = max(self.start_min, min(v, self.end.get(), self.start_max))
         else:
             v = min(self.hi, max(v, self.start.get(), self.end_min))
         if v != self.grab.get():
@@ -228,14 +247,14 @@ class RangeSlider(Slider):
         self.track(xa, xb)
         for x, var in ((xa, self.start), (xb, self.end)):
             self.thumb(x)
-            self.create_text(x, 31 * s, text=self.fmt(var.get()), fill=MUTED, font=(theme.FAMILY, 9))
+            self.create_text(x, (self.TRACK_Y + 27.5) * s, text=self.fmt(var.get()), fill=MUTED, font=theme.px(16))
 
 
 class Toggle(tk.Canvas):
-    """Switch bound to a BooleanVar, in the official app's colours."""
+    """Switch bound to a BooleanVar, in the official app's colours and size: a 62 x 28 px track and a 20 px knob."""
 
     def __init__(self, parent, var, s):
-        super().__init__(parent, width=int(52 * s), height=int(24 * s), bg=parent["bg"], highlightthickness=0, cursor="hand2")
+        super().__init__(parent, width=int(64 * s), height=int(30 * s), bg=parent["bg"], highlightthickness=0, cursor="hand2")
         self.var, self.s = var, s
         self.bind("<Button-1>", lambda e: var.set(not var.get()))
         var.trace_add("write", lambda *_: self.draw())
@@ -244,9 +263,50 @@ class Toggle(tk.Canvas):
     def draw(self):
         s, on = self.s, self.var.get()
         self.delete("all")
-        rounded(self, 1, 1, 51 * s, 23 * s, 11 * s, fill=theme.ACCENT_DEEP if on else theme.SWITCH_OFF, outline="")
-        x = 39 * s if on else 13 * s
-        self.create_oval(x - 8 * s, 4 * s, x + 8 * s, 20 * s, fill=FG if on else theme.KNOB_OFF, outline="")
+        track, knob = (theme.ACCENT_DEEP, FG) if on else (theme.SWITCH_OFF, theme.KNOB_OFF)
+        w, h, x = 62 * s, 28 * s, (46 if on else 16) * s           # knob centre, from the track's left end
+
+        def paint(d, k):
+            d.rounded_rectangle((0, 0, w * k - 1, h * k - 1), h * k / 2, fill=track)
+            d.ellipse(((x - 10 * s) * k, (h / 2 - 10 * s) * k, (x + 10 * s) * k, (h / 2 + 10 * s) * k), fill=knob)
+        img = smooth_image(self, ("toggle", on, w), w, h, paint)
+        if img is not None:
+            self.create_image(s, s, image=img, anchor="nw")
+        else:
+            rounded(self, s, s, s + w, s + h, h / 2, fill=track, outline="")
+            self.create_oval(s + x - 10 * s, s + h / 2 - 10 * s, s + x + 10 * s, s + h / 2 + 10 * s, fill=knob,
+                             outline="")
+
+
+class Dropdown(tk.Canvas):
+    """The official app's drop-down list: an outlined box (``line``, filled with ``fill``, corners of ``radius``) with
+    the choice ``pad`` px from its left and a ▼; clicking opens a menu of ``(value, label)`` options that sets ``var``."""
+
+    def __init__(self, parent, var, options, s, width, height, font, fg=theme.SUBTLE, line=theme.SUBTLE, fill="",
+                 radius=0, pad=18, arrow=6):
+        super().__init__(parent, width=int(width * s), height=int(height * s), bg=parent["bg"], highlightthickness=0,
+                         cursor="hand2")
+        self.var, self.labels, self.s, self.font_ = var, dict(options), s, font
+        self.fg, self.line, self.fill, self.radius, self.pad, self.arrow = fg, line, fill, radius, pad, arrow
+        self.menu = tk.Menu(self, tearoff=0, bg=theme.PANEL, fg=FG, activebackground=TILE_HI, activeforeground=FG,
+                            relief="flat", borderwidth=0, font=font)
+        for value, label in options:
+            self.menu.add_radiobutton(label=label, value=value, variable=var)
+        self.bind("<Button-1>", lambda e: self.menu.tk_popup(self.winfo_rootx(), self.winfo_rooty() + self.winfo_height()))
+        var.trace_add("write", lambda *_: self.draw())
+        self.draw()
+
+    def draw(self):
+        s, w, h = self.s, int(self["width"]), int(self["height"])
+        self.delete("all")
+        if self.radius:
+            rounded(self, 1, 1, w - 1, h - 1, self.radius * s, fill=self.fill, outline=self.line)
+        else:
+            self.create_rectangle(1, 1, w - 1, h - 1, fill=self.fill, outline=self.line, width=1)
+        self.create_text(self.pad * s, h / 2, text=self.labels.get(self.var.get(), self.var.get()), anchor="w",
+                         fill=self.fg, font=self.font_)
+        x, y, a = w - (12 + self.arrow) * s, h / 2, self.arrow * s       # the ▼, ``arrow`` px wide each side
+        self.create_polygon(x - a, y - a * .7, x + a, y - a * .7, x, y + a * .8, fill=self.fg, outline="")
 
 
 class ScrollColumn(tk.Frame):
@@ -258,7 +318,7 @@ class ScrollColumn(tk.Frame):
         self.s = s
         self.view = tk.Canvas(self, bg=self["bg"], highlightthickness=0, width=width - int(10 * s))
         self.view.pack(side="left", fill="both", expand=True)
-        self.bar = tk.Canvas(self, bg=self["bg"], highlightthickness=0, width=int(4 * s))
+        self.bar = tk.Canvas(self, bg=self["bg"], highlightthickness=0, width=int(5 * s))
         self.bar.pack(side="right", fill="y")
         self.inner = tk.Frame(self.view, bg=self["bg"])
         self.win = self.view.create_window(0, 0, window=self.inner, anchor="nw")
@@ -287,30 +347,7 @@ class ScrollColumn(tk.Frame):
         self.bar.delete("all")
         if total > h > 1:                           # the official app's thin white bar
             top, bottom = self.view.yview()
-            self.bar.create_line(2 * self.s, top * h, 2 * self.s, bottom * h, fill=FG, width=max(1, round(2 * self.s)))
-
-
-class Select(Pill):
-    """Drop-down selector: a pill with the current choice and a ▾; clicking opens a menu of ``(value, label)``
-    options that sets ``var``."""
-
-    def __init__(self, parent, var, options, s, **kw):
-        self.var, self.labels = var, dict(options)
-        self.menu = tk.Menu(parent, tearoff=0, bg=TILE, fg=FG, activebackground=LINE, activeforeground=ACCENT,
-                            selectcolor=ACCENT, relief="flat", borderwidth=0, font=(theme.FAMILY, 10))
-        for value, label in options:
-            self.menu.add_radiobutton(label=label, value=value, variable=var)
-        widest = max(self.labels.values(), key=len)
-        super().__init__(parent, f"{widest}  ▾", s, cmd=self.open, **kw)     # sized for the longest choice
-        self.set(text=self._text())
-        var.trace_add("write", lambda *_: self.set(text=self._text()))
-
-    def _text(self):
-        return f"{self.labels.get(self.var.get(), self.var.get())}  ▾"
-
-    def open(self):
-        """Show the menu just above the pill (it lives in the window footer)."""
-        self.menu.tk_popup(self.winfo_rootx(), self.winfo_rooty() - self.menu.winfo_reqheight())
+            self.bar.create_line(.5 * self.s, top * h, .5 * self.s, bottom * h, fill=FG, width=max(1, round(3 * self.s)))
 
 
 class ColorPicker(tk.Frame):

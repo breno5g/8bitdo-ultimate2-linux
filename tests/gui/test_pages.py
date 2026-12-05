@@ -1,10 +1,18 @@
 """pages mixin: layout helpers, home, Profiles, Firmware, the settings header and pages, the function picker, the
-Settings dialog, navigation and the profile banner."""
+Settings dialog, navigation and the profile banner. Pages are placed at the official app's coordinates."""
+import sys
 import tkinter as tk
 
+import pytest
+
+from ultimate2 import models
 from ultimate2.gui import catalog, pages, theme, widgets
 
-from .conftest import active_row, cfg_with, click, row_text, slot_states, texts, walk
+from .conftest import active_row, cfg_with, click, make_app, row_text, slot_states, smooth_key, texts, walk
+
+
+def placed(w):
+    return w.winfo_manager() == "place"
 
 
 # ---------------------------------------------------------------- helpers
@@ -13,17 +21,18 @@ def test_font(app):
     assert app.font(9, "bold")[2] == "bold"
 
 
-def test_row(app, scratch):
-    r = app.row(scratch)
-    assert r.winfo_manager() == "pack"
+def test_put_and_text_use_the_official_coordinates(app, scratch):
+    lbl = app.text(scratch, "x", 10, 20, 19, theme.FG, "center")
+    info = lbl.place_info()
+    assert (int(info["x"]), int(info["y"]), info["anchor"]) == (round(10 * app.s), round(20 * app.s), "center")
+    assert lbl.cget("font") and lbl.cget("fg") == theme.FG
 
 
 def test_button_click_hover_and_primary(app, scratch):
     hits = []
     b = app.button(scratch, "x", lambda: hits.append(1))
     click(app, b)
-    assert hits == [1]
-    assert isinstance(b, widgets.Pill)
+    assert hits == [1] and isinstance(b, widgets.Pill)
     click(app, b, "<Enter>")
     assert b.fill == theme.TILE_HI
     click(app, b, "<Leave>")
@@ -32,14 +41,9 @@ def test_button_click_hover_and_primary(app, scratch):
     assert p.fill == theme.ACCENT_DEEP and p.fg == theme.FG and p.hover == "#33799b"
 
 
-def test_card_and_panel(app, scratch):
-    f1 = app.card(scratch)
-    f2 = app.card(scratch, "T")
-    assert f1.master is scratch and f1.cget("bg") == scratch.cget("bg")     # flat, like the official app
-    assert f1.pack_info()["fill"] == "x" and not f1.winfo_children()
-    assert f2.winfo_children()[0].cget("text") == "T"
-    inner = app.panel(scratch)
-    tk.Label(inner, text="x", height=3).pack()
+def test_panel_grows_with_its_content(app, scratch):
+    inner = app.panel(scratch, 0, 0, 100, 40)
+    tk.Label(inner, text="x", height=8).pack()
     app.update()
     click(app, inner, "<Configure>")                     # withdrawn window: fit by hand
     canvas = inner.master
@@ -47,70 +51,35 @@ def test_card_and_panel(app, scratch):
     assert canvas.itemcget("bg", "fill") == theme.PANEL                 # the rounded background
 
 
-def test_slider_helpers(app, scratch):
-    var = tk.IntVar(master=app, value=3)
-    app.slider(scratch, "lbl", var, 0, 10, lambda v: f"<{v}>")
-    assert any(isinstance(w, widgets.Slider) for w in walk(scratch))
-    var.set(7)
-    vals = [w for w in walk(scratch) if isinstance(w, tk.Label) and w.cget("text").startswith("<")]
-    assert vals[0].cget("text") == "<7>"
-    app.slider(scratch, "default fmt", var, 0, 10)      # fmt=str default
-    var.set(2)
-    app.slider(scratch, "steps", var, 0, 5, ticks=True)  # numbered steps: no value label
-    stepped = [w for w in walk(scratch) if isinstance(w, widgets.Slider)][-1]
-    assert stepped.ticks and len(stepped.master.winfo_children()[0].winfo_children()) == 1
-
-
-def test_range_slider_helper(app, scratch):
-    a, b = tk.IntVar(master=app, value=32), tk.IntVar(master=app, value=128)
-    app.range_slider(scratch, "Range", a, b, 128)
-    r = next(w for w in walk(scratch) if isinstance(w, widgets.RangeSlider))
-    assert (r.lo, r.hi, r.start_max, r.end_min) == (0, 128, 128, 0) and r.fmt(64) == "50"
-    app.range_slider(scratch, "Limits", a, b, 100, fmt=str, start_max=91, end_min=9)
-    r = [w for w in walk(scratch) if isinstance(w, widgets.RangeSlider)][-1]
-    assert (r.start_max, r.end_min, r.fmt(7)) == (91, 9, "7")
-
-
-def test_toggle_helpers(app, scratch):
-    var = tk.BooleanVar(master=app)
-    app.toggle(scratch, "lbl", var)
-    t = next(w for w in walk(scratch) if isinstance(w, widgets.Toggle))
-    click(app, t)
-    assert var.get()
+def test_column_helpers(app, scratch):
+    col = app.column(scratch, 300)
+    assert isinstance(col.master.master, widgets.ScrollColumn)
+    x, top, w, h = pages.COLUMN
+    assert int(col.master.master.place_info()["height"]) == round(h * app.s)
+    a, b = tk.IntVar(master=app, value=16), tk.IntVar(master=app, value=128)
+    r = app.range_at(col, 50, a, b, 128, start_min=16)
+    assert (r.lo, r.hi, r.start_min) == (0, 128, 16) and r.fmt(16) == "0" and r.fmt(128) == "100"
+    r2 = app.range_at(col, 50, a, b, 255)                # no minimum: 0-255 shown as 0-100
+    assert r2.fmt(255) == "100" and r2.fmt(0) == "0"
+    assert int(r.place_info()["y"]) == round((50 - int(widgets.Slider.TRACK_Y)) * app.s)
+    sl = app.slider_at(col, 50, tk.IntVar(master=app, value=2), 0, 5, ticks=True)
+    assert sl.ticks
     left, right = tk.BooleanVar(master=app), tk.BooleanVar(master=app)
-    app.toggle_pair(scratch, "Invert", left, right)
-    pair = [w for w in walk(scratch) if isinstance(w, widgets.Toggle)][-2:]
+    app.toggle_pair(col, "Invert", 100, left, right)
+    pair = [w for w in walk(col) if isinstance(w, widgets.Toggle)]
     click(app, pair[1])
     assert right.get() and not left.get()
-
-
-def test_chips_click_and_paint(app, scratch):
-    var = tk.StringVar(master=app, value="b")
-    app.chips(scratch, var, [("a", "A"), ("b", "B"), ("c", "C")], 2)
-    chips = [w for w in walk(scratch) if isinstance(w, widgets.Pill)]
-    assert [c.fill for c in chips] == [theme.TILE, theme.ACCENT_DEEP, theme.TILE]
-    assert [c.fg for c in chips] == [theme.SUBTLE, theme.FG, theme.SUBTLE]
-    click(app, chips[2])
-    assert var.get() == "c"
-    assert chips[2].fill == theme.ACCENT_DEEP and chips[1].fill == theme.TILE
-
-
-def test_glyph_chips_and_after(app, scratch):
-    var, done = tk.StringVar(master=app, value="b"), []
-    app.chips(scratch, var, [("a", "A"), ("b", "B")], 2, glyphs=True, after=lambda: done.append(var.get()))
-    chips = [w for w in walk(scratch) if isinstance(w, widgets.Pill)]
-    assert [c.fg for c in chips] == [theme.GLYPH, theme.ACCENT] and {c.fill for c in chips} == {theme.BG}
-    click(app, chips[0])
-    assert done == ["a"] and chips[0].fg == theme.ACCENT
+    assert [w.cget("text") for w in walk(col) if isinstance(w, tk.Label)] == ["Invert", "L", "R"]
 
 
 def test_back_link_square_tile_and_gear(app, scratch):
     hits = []
-    back = app.back_link(scratch, "Back", lambda: hits.append("back"))
+    back = app.back_link(scratch, "Back", lambda: hits.append("back"))       # no official arrow: a drawn one
+    bg = back.find_all()[0]
     click(app, back, "<Enter>")
-    assert back.itemcget("bg", "fill") == theme.TILE_HI
+    assert back.itemcget(bg, "fill") == theme.TILE_HI
     click(app, back, "<Leave>")
-    assert back.itemcget("bg", "fill") == theme.BG and "Back" in texts(back)
+    assert back.itemcget(bg, "fill") == theme.BG and "Back" in texts(back)
     click(app, back)
     tile = app.square_tile(scratch, "Tile", "profiles", lambda: hits.append("tile"))
     click(app, tile, "<Enter>")
@@ -123,8 +92,62 @@ def test_back_link_square_tile_and_gear(app, scratch):
     assert tile.itemcget("bg", "fill") == theme.TILE_HI and hits == ["back", "tile"]
     gear = app.gear(scratch)
     click(app, gear)
-    assert app.dialog.winfo_manager() == "place"
+    assert placed(app.dialog)
     app.close_settings()
+
+
+# ---------------------------------------------------------------- the official pictures
+def test_official_icons_are_used(oapp):
+    a = oapp
+    back = a.back_btn                                    # the official arrow, its grey square on hover
+    arrow = back.find_all()[0]
+    assert back.type(arrow) == "image"
+    normal = back.itemcget(arrow, "image")
+    click(a, back, "<Enter>")
+    assert back.itemcget(arrow, "image") != normal
+    click(a, back, "<Leave>")
+    assert back.itemcget(arrow, "image") == normal
+    for c in a.home_buttons + [a.fw_cards[0], a.fw_cards[1]]:
+        assert any(c.type(i) == "image" for i in c.find_all())
+    help_ = next(w for w in a.pages["home"].winfo_children() if isinstance(w, tk.Canvas) and w.cget("cursor") == "hand2"
+                 and w not in a.home_buttons and w.find_all() and w.type(w.find_all()[0]) == "image")
+    assert help_
+    assert not a.skin_row.winfo_manager()                # no drawing colour with the official renders
+    assert placed(a.view_row)
+    a.show("buttons")
+    for key in a.tiles:
+        assert a.tiles[key].type(a.tiles[key].find_all()[0]) == "image"
+    a.show("profiles")
+    assert a.slot_rows[0].type(a.slot_rows[0].find_all()[1]) == "image"
+    a.open_picker("A")                                   # the picker's own glyphs, white on hover
+    cell = a.map_chips[0].winfo_children()[0]
+    first = cell.itemcget(cell.find_all()[0], "image")
+    click(a, cell, "<Enter>")
+    assert cell.itemcget(cell.find_all()[0], "image") != first
+    click(a, cell, "<Leave>")
+
+
+def test_without_pillow_shapes_replace_the_pictures(monkeypatch, renders, icons):
+    """No Pillow: no official pictures and every antialiased shape drawn by the canvas instead."""
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    a = make_app(monkeypatch)
+    try:
+        m = a.slot_menus[0]
+        assert [m.type(i) for i in m.find_all()][:3] == ["oval"] * 3              # the ••• dots
+        a.map_view("back")
+        b, _text = a.view_btns["back"]
+        assert b.type(b.find_all()[0]) == "polygon"
+        assert a.fw_cards[0].type(a.fw_cards[0].find_all()[0]) == "polygon"
+        a.show("picker")
+        a.sel_btn = "A"
+        a.map_choice.set("A")
+        cell = a.map_chips[0].winfo_children()[0]
+        assert [cell.type(i) for i in cell.find_all()] == ["text", "oval"]      # glyph name and the current dot
+        c = a.page_canvas["sticks"]
+        it = a.overlay_items[c]["L3"]
+        assert c.type(it["mark"]) == "oval"
+    finally:
+        a.destroy()
 
 
 # ---------------------------------------------------------------- home
@@ -133,14 +156,15 @@ def test_home_tiles_open_their_pages(app):
     for tile, page in ((profiles, "profiles"), (firmware, "firmware")):
         app.show("home")
         click(app, tile)
-        assert app.page == page and app.pages[page].winfo_manager() == "pack"
+        assert app.page == page and placed(app.pages[page])
         assert app.settings.winfo_manager() == "" and app.pages["home"].winfo_manager() == ""
 
 
 def test_home_help_opens_the_docs(app, monkeypatch):
     opened = []
     monkeypatch.setattr(pages.webbrowser, "open", opened.append)
-    help_ = next(w for w in app.pages["home"].winfo_children() if w.winfo_manager() == "place")
+    help_ = next(w for w in app.pages["home"].winfo_children()
+                 if isinstance(w, tk.Canvas) and "?" in texts(w))
     click(app, help_)
     assert opened == [pages.HELP_URL]
 
@@ -158,11 +182,20 @@ def test_tab_bar_click_and_hover(app):
         click(app, t, "<Enter>")
         assert label_color(t) == theme.FG
         click(app, t, "<Leave>")
-        assert label_color(t) == theme.TAB_FG
+        assert label_color(t) == theme.SUBTLE
         click(app, t)
-        assert app.pages[key].winfo_manager() == "pack" and app.page == key and app.settings.winfo_manager() == "pack"
+        assert placed(app.pages[key]) and app.page == key and placed(app.settings)
         assert app.pages["home"].winfo_manager() == ""
         assert label_color(t) == theme.ACCENT and any(t.type(i) == "line" for i in t.find_all())   # underline
+    weights = {key: next(t.itemcget(i, "font") for i in t.find_all() if t.type(i) == "text") for key, t in app.tiles.items()}
+    assert "bold" in weights["gyro"] and "bold" not in weights["sticks"]                # Motion's label is bold
+
+
+def test_layout_tabs_hides_the_missing_pages(app):
+    app.layout_tabs(["buttons", "sticks"])
+    assert placed(app.tiles["sticks"]) and not placed(app.tiles["gyro"])
+    assert float(app.tiles["sticks"].place_info()["x"]) > float(app.tiles["buttons"].place_info()["x"])
+    app.layout_tabs([key for _t, key in catalog.sections(app.model)])
 
 
 def test_back_link_goes_to_the_profiles(app):
@@ -171,17 +204,46 @@ def test_back_link_goes_to_the_profiles(app):
     assert app.page == "profiles" and app.settings.winfo_manager() == "" and app.pages["sticks"].winfo_manager() == ""
 
 
+def picker_cell(app, fn):
+    return next(c for c in app.map_chips[0].winfo_children() if fn in texts(c))
+
+
 def test_picker_sets_the_function_and_returns(eapp):
     eapp.show("buttons")
     eapp.open_picker("B")
-    assert eapp.page == "picker" and eapp.sel_btn == "B" and eapp.map_title.cget("text") == "Botão B"
-    rt = next(w for w in walk(eapp.pages["picker"]) if isinstance(w, widgets.Pill) and w.text == "RT")
+    assert eapp.page == "picker" and eapp.sel_btn == "B" and not eapp.picker_all
+    assert eapp.picker_shown == catalog.OFFICIAL_ORDER                   # the official app's functions first
+    rt = picker_cell(eapp, "RT")
+    click(eapp, rt, "<Enter>")
+    assert rt.itemcget(rt.find_all()[0], "fill") == theme.FG
+    click(eapp, rt, "<Leave>")
     click(eapp, rt)
     assert eapp.v["keys"]["B"].get() == "RT" and eapp.page == "buttons"
-    back = eapp.pages["picker"].winfo_children()[0].winfo_children()[0]
+    back = eapp.pages["picker"].winfo_children()[0]
     eapp.open_picker("A")
     click(eapp, back)
     assert eapp.page == "buttons" and eapp.v["keys"]["A"].get() == "A"
+
+
+def test_picker_shows_the_other_functions_on_request(eapp):
+    eapp.open_picker("A")
+    assert eapp.more_link.cget("text") == "Mais funções" and placed(eapp.more_link)
+    click(eapp, eapp.more_link)
+    assert eapp.picker_all and set(catalog.OFFICIAL_ORDER) < set(eapp.picker_shown)
+    assert eapp.more_link.cget("text") == "Menos funções"
+    click(eapp, picker_cell(eapp, "LS↑"))
+    eapp.open_picker("A")                                # its function is one of the others: they show at once
+    assert eapp.picker_all and eapp.v["keys"]["A"].get() == "LS_Up"
+    eapp.v["keys"]["A"].set("A")
+    eapp.open_picker("A")
+    assert not eapp.picker_all
+
+
+def test_picker_without_other_functions_has_no_link(eapp, monkeypatch):
+    monkeypatch.setitem(catalog.PICKER_ORDER, eapp.model.key, list(catalog.OFFICIAL_ORDER))
+    monkeypatch.setattr(pages, "PICKER_ORDER", catalog.PICKER_ORDER)
+    eapp.build_map_chips(True)
+    assert not eapp.picker_all and not placed(eapp.more_link)
 
 
 def test_map_choice_sets_selected_key(eapp):
@@ -192,10 +254,11 @@ def test_map_choice_sets_selected_key(eapp):
 
 def test_map_view_switches_front_and_back(app):
     app.map_view("back")
-    assert app.map_back.winfo_manager() == "pack" and app.map_canvas.winfo_manager() == ""
-    assert app.page_canvas["buttons"] is app.map_back and app.view_btns["back"].fill == theme.ACCENT_DEEP
+    assert placed(app.map_back) and app.map_canvas.winfo_manager() == ""
+    b, _text = app.view_btns["back"]
+    assert app.page_canvas["buttons"] is app.map_back and smooth_key(b, b.find_all()[0])[1] == theme.ACCENT_DEEP
     app.map_view("front")
-    assert app.map_canvas.winfo_manager() == "pack" and app.page_canvas["buttons"] is app.map_canvas
+    assert placed(app.map_canvas) and app.page_canvas["buttons"] is app.map_canvas
     assert app.view_row.winfo_manager() == ""              # the back view needs the official back render
 
 
@@ -210,12 +273,19 @@ def test_page_widgets_follow_variables(eapp):
     sw = [w for w in walk(eapp.pages["sticks"]) if isinstance(w, widgets.Toggle)]
     assert len(sw) == 6
     ranges = [w for w in walk(eapp.pages["sticks"]) if isinstance(w, widgets.RangeSlider)]
-    assert len(ranges) == 2 and ranges[0].start is eapp.v["sticks"]["left_start"]
-    c = eapp.page_canvas["sticks"]
-    before = c.coords(c.find_withtag("range")[0])
-    eapp.v["sticks"]["left_end"].set(32)                  # the range drawing follows
-    after = c.coords(c.find_withtag("range")[0])
-    assert after[2] - after[0] < before[2] - before[0]
+    assert len(ranges) == 2 and ranges[0].start is eapp.v["sticks"]["left_start"] and ranges[0].start_min == 16
+    assert len([w for w in walk(eapp.pages["rumble"]) if isinstance(w, widgets.Slider) and w.ticks]) == 2
+
+
+def test_rumble_and_gyro_extras(eapp):
+    eapp.show_xr(False)
+    assert not placed(eapp.xr_card)
+    eapp.show_xr(True)
+    assert placed(eapp.xr_card)
+    eapp.v["gyro_type"].set(1)                          # mapped: activation, button, sensitivity and dead zone
+    assert eapp.gyro_more.winfo_manager() == "pack"
+    eapp.v["gyro_type"].set(0)
+    assert eapp.gyro_more.winfo_manager() == ""
 
 
 def underlined(t):
@@ -241,7 +311,18 @@ def test_profile_rows_open_their_slot(eapp):
     click(eapp, r)
     assert eapp.slot == 1 and eapp.page == "buttons"
     assert eapp.doc["slots"][0]["name"] == "changed"          # gathered before switching
-    assert row_text(eapp, 0) == "changed" and row_text(eapp, 2) == "Vazio"
+    assert row_text(eapp, 0) == "changed" and row_text(eapp, 2) == "Null"       # an empty slot, like the official
+    eapp.select_slot(0)
+    eapp.v["name"].set("")
+    assert row_text(eapp, 0) == "Perfil 1" and eapp.slot_name.cget("text") == "Perfil 1"     # no name: its number
+
+
+def test_profiles_backup_and_restore(eapp, monkeypatch):
+    calls = []
+    monkeypatch.setattr(eapp, "restore", lambda: calls.append("restore"))
+    backup, restore = eapp.backup_buttons
+    click(eapp, restore)
+    assert calls == ["restore"] and isinstance(backup, widgets.Pill)
 
 
 def test_slot_menu_rename_toggle_and_restore(eapp, monkeypatch):
@@ -277,27 +358,53 @@ def test_slot_label_without_a_config(app):
 # ---------------------------------------------------------------- firmware and settings dialog
 def test_firmware_page(eapp):
     eapp.show("firmware")
-    assert eapp.fw_name.cget("text") == eapp.model.name and "1.10" in eapp.fw_label.cget("text")
-    back = eapp.pages["firmware"].winfo_children()[0].winfo_children()[0]
+    assert eapp.fw_name.cget("text") == f"{eapp.model.name} Controller" and "1.10" in eapp.fw_label.cget("text")
+    assert placed(eapp.fw_cards[1])                          # the Ultimate 2's receiver has its own card
+    eapp.set_model(models.ULTIMATE_BT)
+    assert not placed(eapp.fw_cards[1])
+    eapp.set_model(models.ULTIMATE2)
+    back = eapp.pages["firmware"].winfo_children()[0]
     click(eapp, back)
     assert eapp.page == "home"
 
 
 def test_settings_dialog_tabs_and_close(app):
     app.open_settings()
-    assert app.dialog.winfo_manager() == "place"
+    assert placed(app.dialog) and app.dialog.find_withtag("shade")          # the dimmed window behind it
     tab, frame = app.dialog_tabs["about"]
     click(app, tab)
-    assert frame.winfo_manager() == "pack" and app.dialog_tabs["general"][1].winfo_manager() == ""
-    assert tab.cget("bg") == theme.ACCENT_DEEP
+    assert placed(frame) and app.dialog_tabs["general"][1].winfo_manager() == ""
+    assert tab.cget("bg") == theme.ACCENT_DEEP and "Dispositivo" in app.info_label.cget("text")
     app.settings_tab("general")
-    assert app.skin_row.winfo_manager() == "pack"            # no official renders here: the drawing's colour
+    assert placed(app.skin_row)                              # no official renders here: the drawing's colour
     close = next(w for w in walk(app.dialog) if isinstance(w, tk.Label) and w.cget("text") == "✕")
     click(app, close)
     assert app.dialog.winfo_manager() == ""
 
 
-# ---------------------------------------------------------------- slots
+def test_settings_dialog_without_pillow_has_a_plain_background(app, monkeypatch):
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    app.open_settings()
+    assert placed(app.dialog) and not app.dialog.find_withtag("shade")
+    app.close_settings()
+
+
+# ---------------------------------------------------------------- navigation and slots
+def test_preview_only_keeps_the_home_page(app):
+    app.show("sticks")
+    app.set_preview_only(True)
+    try:
+        assert app.page == "home" and all(b.cget("state") == "disabled" for b in app.home_buttons)
+        app.show("sticks")                               # out of reach
+        app.select_slot(2)
+        assert app.page == "home" and app.slot != 2
+    finally:
+        app.set_preview_only(False)
+    app.set_preview_only(True)                           # already home: stays there
+    app.set_preview_only(False)
+    assert all(b.cget("state") == "normal" for b in app.home_buttons)
+
+
 def test_select_slot_variants(mk):
     a = mk(cfg_with(0))
     a.doc = None
@@ -312,13 +419,12 @@ def test_refresh_slots_cases(app):
     doc = app.doc
     app.doc, app.slot = None, 0
     app.active_slot = 1
-    app.refresh_slots()                                     # no doc: no banner, but rows and subtitle
+    app.refresh_slots()                                     # no doc: no banner, but the rows
     assert slot_states(app) == ("", "") and active_row(app) == 1
-    assert app.home_sub.cget("text") == "Perfil ativo no controle: 2"
     app.doc = doc
     app.active_slot = None
     app.refresh_slots()
-    assert slot_states(app) == ("", "") and app.home_sub.cget("text") == "" and active_row(app) is None
+    assert slot_states(app) == ("", "") and active_row(app) is None
     app.active_slot = 0                                     # editing the active profile
     app.refresh_slots()
     assert slot_states(app) == ("", "") and active_row(app) == 0
@@ -330,9 +436,16 @@ def test_refresh_slots_cases(app):
     app.active_slot = 3                                     # default profile: no button to switch to
     app.refresh_slots()
     assert slot_states(app) == ("pack", "")
-    assert "padrão" in app.banner_text.cget("text") and app.home_sub.cget("text").endswith("padrão")
+    assert "padrão" in app.banner_text.cget("text")
     app.active_slot = 1
     app.refresh_slots()
     assert slot_states(app) == ("pack", "pack")
     click(app, app.banner_btn)                              # "Editar o perfil ativo"
     assert app.slot == 1 and app.banner.winfo_manager() == ""
+
+
+@pytest.mark.parametrize("key", [k for _t, k in catalog.SECTIONS])
+def test_every_settings_page_shows_under_the_header(app, key):
+    app.show(key)
+    info = app.pages[key].place_info()
+    assert int(info["y"]) == round(pages.PAGE_TOP * app.s) and placed(app.settings)

@@ -12,11 +12,11 @@ from .conftest import fire, leds_canvas, pump, px
 
 # ---------------------------------------------------------------- drawing
 def test_every_page_has_a_drawing(app):
-    assert set(app.page_canvas) == {"home"} | {k for _t, k in catalog.SECTIONS}
+    assert set(app.page_canvas) == {"home"} | {k for _t, k in catalog.SECTIONS} - {"gyro"}      # Motion: a panel only
     assert set(app.ctrl) == set(app.page_canvas.values()) | {app.map_back}
     modes = {page: app.ctrl[c][1] for page, c in app.page_canvas.items()}
     assert modes == {"home": "home", "buttons": "map", "leds": "leds", "sticks": "view", "triggers": "view",
-                     "rumble": "view", "gyro": "view"}
+                     "rumble": "view"}
     assert app.ctrl[app.map_back] == ({}, "back") and not app.map_back.find_all()     # no back render here
 
 
@@ -29,7 +29,7 @@ def test_draw_controller_map_and_home_clicks(app):
     app.show("home")
     fire(app, app.home_canvas, "b:X")
     assert app.sel_btn == "X" and "X" in app.press_t and app.page == "buttons"
-    assert app.pages["buttons"].winfo_manager() == "pack"
+    assert app.pages["buttons"].winfo_manager() == "place"
     sticks = app.page_canvas["sticks"]
     assert not sticks.tag_bind("b:A")                                    # view drawings only show input
 
@@ -62,7 +62,7 @@ def test_labels_one_per_button_on_its_side(app):
     assert not app.home_canvas.find_withtag("callout")                  # only the Buttons page has labels
     middle = c.winfo_reqwidth() / 2
     for b, it in app.label_items.items():
-        assert len(c.find_withtag(f"co:{b}")) == 2                       # hit box and glyph
+        assert len(c.find_withtag(f"co:{b}")) == 3                       # hit box, text and official glyph
         x = geometry.anchor(*geometry.PARTS[b][:2])[0]
         assert (c.coords(it["text"])[0] < middle) == (x < geometry.WIDTH / 2), b
         line = c.coords(it["line"])
@@ -78,15 +78,13 @@ def test_label_click_hover_and_press(app):
     assert app.sel_btn == "LB" and "LB" in app.press_t and app.page == "picker"
     it = app.label_items["RB"]
     fire(app, c, "co:RB", "<Enter>")
-    assert c.itemcget(it["text"], "fill") == theme.FG and c.itemcget(it["line"], "fill") == theme.ACCENT
+    assert c.itemcget(it["text"], "fill") == theme.FG and c.itemcget(it["line"], "fill") == theme.LEADER
     fire(app, c, "co:RB", "<Leave>")
-    assert c.itemcget(it["text"], "fill") == theme.GLYPH and c.itemcget(it["line"], "fill") == theme.LEADER
-    app.pad_down.add("RB")
-    app.paint_labels()
-    assert c.itemcget(it["text"], "fill") == theme.FG
-    app.pad_down.discard("RB")
+    assert c.itemcget(it["text"], "fill") == theme.GLYPH
+    app.pad_down.add("RB")                                               # like the official app: no press feedback
     app.paint_labels()
     assert c.itemcget(it["text"], "fill") == theme.GLYPH
+    app.pad_down.discard("RB")
 
 
 def test_labels_show_the_function(eapp):
@@ -94,21 +92,12 @@ def test_labels_show_the_function(eapp):
     eapp.v["keys"]["Y"].set("Home")
     eapp.v["keys"]["P2"].set("Up")
     y, pl, a = (eapp.label_items[b] for b in ("Y", "P2", "A"))
-    assert c.itemcget(y["text"], "text") == "♥" and c.itemcget(y["text"], "fill") == theme.ACCENT     # remapped
+    assert c.itemcget(y["text"], "text") == "♥" and c.itemcget(y["text"], "fill") == theme.GLYPH     # its glyph
     assert c.itemcget(pl["text"], "text") == "↑" and c.itemcget(a["text"], "text") == "A"
     eapp.v["keys"]["P4"].set("None")
     assert c.itemcget(eapp.label_items["P4"]["text"], "text") == "N"
     assert eapp.glyph("P1") == "PR" and eapp.glyph("LS_Up") == "LS↑" and eapp.glyph("B") == "B"
     eapp.v["keys"]["Y"].set("Y")
-    assert c.itemcget(y["text"], "fill") == theme.GLYPH
-
-
-def test_stick_ranges_follow_the_settings(eapp):
-    c = eapp.page_canvas["sticks"]
-    rings = c.find_withtag("range")
-    assert [c.type(i) for i in rings] == ["oval"] * 4                    # drawing: range outline + dead zone, per stick
-    eapp.v["sticks"]["left_start"].set(0)                                # no dead zone: its ring goes
-    assert len(c.find_withtag("range")) == 3
 
 
 @pytest.mark.parametrize("kind", [k for _, k in catalog.SECTIONS] + ["settings", "other"])
@@ -246,11 +235,10 @@ def test_animate_draws_visible_canvas_only(app):
 def test_select_button_and_refresh_mapping_without_doc(app):
     app.doc = None
     app.refresh_mapping()                  # doc None: empty defaults, nothing "changed"
-    assert app.map_sub.cget("text").startswith("função atual") and not app._remapped
+    assert not app._remapped
     assert app.map_canvas.itemcget(app.map_items["A"]["body"], "outline") == theme.ACCENT      # selected
     app.select_button("X")
-    assert app.map_title.cget("text") == "Botão X"
-    assert app.map_choice.get() == app.v["keys"]["X"].get()
+    assert app.sel_btn == "X" and app.map_choice.get() == app.v["keys"]["X"].get()
 
 
 def test_refresh_mapping_with_doc(eapp):
@@ -301,7 +289,7 @@ def test_apply_skin_draws_skin_colors(skinned, name):
         assert len(leds) == 24 and len(app.led_glow[c]) == 24
         assert {c.itemcget(i, "outline") for i in leds + app.led_glow[c]} == {sk["led_off"]}
         assert float(c.itemcget(leds[0], "width")) > float(c.itemcget(app.led_glow[c][0], "width")) * 0.4
-        image = [i for i in c.find_all() if c.type(i) == "image"]
+        image = [i for i in c.find_all() if c.type(i) == "image" and not {"callout", "overlay"} & set(c.gettags(i))]
         assert len(image) == 1 and app._imgs[c].width() > 0
         for n in ("LT", "RT"):                                           # triggers sit behind the body image
             assert parts[n]["shape"] == "poly" and parts[n]["body"] < image[0] < parts["A"]["body"]
@@ -354,7 +342,8 @@ def test_outline_skin_draws_strokes_only(skinned):
     for c, (parts, mode) in app.ctrl.items():
         if mode == "back":
             continue
-        assert not [i for i in c.find_all() if c.type(i) == "image"]   # no shaded body image
+        assert not [i for i in c.find_all() if c.type(i) == "image"
+                    and not {"callout", "overlay"} & set(c.gettags(i))]               # no shaded body image
         assert all(c.itemcget(p["body"], "fill") in (theme.BG, theme.SEL_FILL) for p in parts.values())
         assert not parts["A"]["extra"]                                   # no dome shading on outlines
         greys = [i for i in c.find_all() if c.type(i) == "line" and c.itemcget(i, "fill") == sk["detail"]]

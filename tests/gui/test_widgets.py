@@ -5,8 +5,9 @@ import tkinter as tk
 import pytest
 
 from ultimate2.gui import theme, widgets
+from ultimate2.gui.drawing import mix
 
-from .conftest import click, fire, texts, walk, xy
+from .conftest import click, fire, smooth_key, texts, walk, xy
 
 
 # ---------------------------------------------------------------- ColorPicker
@@ -152,17 +153,22 @@ def test_stepped_slider_numbers_every_step(shared_app, scratch):
     sl.winfo_width = lambda: 200
     sl.draw()
     numbers = [sl.itemcget(i, "text") for i in sl.find_all() if sl.type(i) == "text"]
-    marks = [sl.itemcget(i, "fill") for i in sl.find_all() if sl.type(i) == "line"][2:]
-    assert numbers == ["0", "1", "2", "3", "4", "5"] and marks[:3] == [theme.ACCENT] * 3 and marks[3] == theme.TRACK
+    lines = [sl.itemcget(i, "fill") for i in sl.find_all() if sl.type(i) == "line"]
+    edges, track, marks = lines[:2], lines[2:4], lines[4:]
+    assert edges == [mix(theme.BG, theme.TRACK, .5), mix(theme.BG, theme.ACCENT, .5)]    # half-lit track edges
+    assert track == [theme.TRACK, theme.ACCENT]
+    assert numbers == ["0", "1", "2", "3", "4", "5"] and marks == [theme.FG] * 6        # white marks, like the official
 
 
 def test_range_slider_moves_the_nearest_thumb_within_limits(shared_app, scratch):
     a, b = tk.IntVar(master=shared_app, value=20), tk.IntVar(master=shared_app, value=80)
-    r = widgets.RangeSlider(scratch, a, b, 0, 100, 1.0, start_max=60, end_min=30)
-    r.winfo_width = lambda: 218                              # 200 px of track: 1 px = 0.5 unit
-    x = lambda v: 9 + v * 2
+    r = widgets.RangeSlider(scratch, a, b, 0, 100, 1.0, start_min=5, start_max=60, end_min=30)
+    r.winfo_width = lambda: 240                              # 200 px of track: 1 px = 0.5 unit
+    x = lambda v: 20 + v * 2
     r._at(xy(x(10), 0))                                      # nearest: the start thumb
     assert (a.get(), b.get()) == (10, 80)
+    r._at(xy(x(0), 0))                                       # never under its own limit
+    assert a.get() == 5
     r._at(xy(x(90), 0))                                      # dragging keeps the grabbed thumb...
     assert a.get() == 60                                     # ...inside its limit
     click(shared_app, r, "<ButtonRelease-1>")
@@ -192,12 +198,31 @@ def test_range_slider_moves_the_nearest_thumb_within_limits(shared_app, scratch)
 def test_toggle_click_and_redraw(shared_app, scratch):
     var = tk.BooleanVar(master=shared_app, value=False)
     t = widgets.Toggle(scratch, var, 1.0)
-    assert t.itemcget(t.find_all()[0], "fill") == theme.SWITCH_OFF
+    (item,) = t.find_all()                                      # one antialiased picture: track and knob
+    assert smooth_key(t, item) == ("toggle", False, 62)
     click(shared_app, t)
-    assert var.get() is True
-    assert t.itemcget(t.find_all()[0], "fill") == theme.ACCENT_DEEP
+    assert var.get() is True and smooth_key(t, t.find_all()[0]) == ("toggle", True, 62)
     click(shared_app, t)
     assert var.get() is False
+
+
+def test_toggle_without_pillow_draws_shapes(shared_app, scratch, no_pillow):
+    var = tk.BooleanVar(master=shared_app, value=True)
+    t = widgets.Toggle(scratch, var, 1.0)
+    track, knob = t.find_all()
+    assert t.itemcget(track, "fill") == theme.ACCENT_DEEP and t.itemcget(knob, "fill") == theme.FG
+    var.set(False)
+    track, knob = t.find_all()
+    assert t.itemcget(track, "fill") == theme.SWITCH_OFF and t.itemcget(knob, "fill") == theme.KNOB_OFF
+    assert t.coords(knob)[0] < 20                               # off: the knob on the left
+
+
+def test_slider_thumb_without_pillow(shared_app, scratch, no_pillow):
+    var = tk.IntVar(master=shared_app, value=3)
+    sl = widgets.Slider(scratch, var, 0, 5, 1.0)
+    sl.winfo_width = lambda: 200
+    sl.draw()
+    assert [sl.type(i) for i in sl.find_all()] == ["line", "line", "polygon"]
 
 
 # ---------------------------------------------------------------- Pill / panel / field
@@ -218,8 +243,12 @@ def test_pill_cmd_and_hover(shared_app, scratch):
     assert p.fill == "#654321" and p.base == "#123456"
     click(shared_app, p, "<Leave>")
     assert p.fill == "#123456"
-    rect = p.find_all()[0]
-    assert p.itemcget(rect, "fill") == "#123456"               # the redraw followed the state
+    assert smooth_key(p, p.find_all()[0])[-1] == "#123456"      # the redraw followed the state
+
+
+def test_pill_without_pillow_is_a_polygon(shared_app, scratch, no_pillow):
+    p = widgets.Pill(scratch, "x", 1.0, fill="#123456")
+    assert p.type(p.find_all()[0]) == "polygon" and p.itemcget(p.find_all()[0], "fill") == "#123456"
 
 
 def test_pill_set_arguments(shared_app, scratch):
@@ -315,22 +344,24 @@ def test_field_is_rounded_entry(shared_app, scratch):
     assert int(cv["width"]) > 12 and int(cv["height"]) > 16
 
 
-# ---------------------------------------------------------------- Select
-def test_select_shows_the_choice_and_its_menu_sets_the_variable(shared_app, scratch, monkeypatch):
+# ---------------------------------------------------------------- Dropdown
+def test_dropdown_shows_the_choice_and_its_menu_sets_the_variable(shared_app, scratch, monkeypatch):
     var = tk.StringVar(value="en")
-    sel = widgets.Select(scratch, var, [("pt", "Português (Brasil)"), ("en", "English")], 1.0)
-    sel.pack()
+    dd = widgets.Dropdown(scratch, var, [("pt", "Português (Brasil)"), ("en", "English")], 1.0, 170, 30,
+                          theme.px(13))
+    dd.pack()
     shared_app.update()
-    assert sel.text == "English  ▾"
-    assert [sel.menu.entrycget(i, "label") for i in range(2)] == ["Português (Brasil)", "English"]
-    sel.menu.invoke(0)
-    assert var.get() == "pt" and sel.text == "Português (Brasil)  ▾"
+    shown = lambda: next(dd.itemcget(i, "text") for i in dd.find_all() if dd.type(i) == "text")
+    assert shown() == "English" and (int(dd["width"]), int(dd["height"])) == (170, 30)
+    assert [dd.menu.entrycget(i, "label") for i in range(2)] == ["Português (Brasil)", "English"]
+    dd.menu.invoke(0)
+    assert var.get() == "pt" and shown() == "Português (Brasil)"
     var.set("xx")
-    assert sel.text == "xx  ▾"                                   # an unknown value is shown as is
+    assert shown() == "xx"                                       # an unknown value is shown as is
     posted = []
-    monkeypatch.setattr(sel.menu, "tk_popup", lambda x, y: posted.append((x, y)))
-    click(shared_app, sel)
-    assert posted == [(sel.winfo_rootx(), sel.winfo_rooty() - sel.menu.winfo_reqheight())]   # opens above it
+    monkeypatch.setattr(dd.menu, "tk_popup", lambda x, y: posted.append((x, y)))
+    click(shared_app, dd)
+    assert posted == [(dd.winfo_rootx(), dd.winfo_rooty() + dd.winfo_height())]     # opens under it
 
 
 # ---------------------------------------------------------------- ScrollColumn

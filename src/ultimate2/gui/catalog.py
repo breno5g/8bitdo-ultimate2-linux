@@ -32,6 +32,15 @@ GLYPHS = {"Up": "↑", "Down": "↓", "Left": "←", "Right": "→", "Select": "
                                                                     ("Right", "→"))}}
 
 
+# the official picker's order (Ultimate 2, XInput), then the functions only this app offers
+OFFICIAL_ORDER = ["A", "B", "X", "Y", "LB", "LT", "L3", "RB", "RT", "R3", "Select", "Start", "Home", "Up", "Down",
+                  "Left", "Right", "None"]
+
+
+def picker_order(names):
+    return [k for k in OFFICIAL_ORDER if k in names] + [k for k in names if k not in OFFICIAL_ORDER]
+
+
 def sections(model):
     """The pages ``model`` (:mod:`ultimate2.models`) has: no gyro or LED page where it lacks them."""
     return [x for x in SECTIONS if (model.gyro or x[1] != "gyro") and (model.leds or x[1] != "leds")]
@@ -46,3 +55,5 @@ KEY_NAMES_FOR = {"ultimate2": KEY_NAMES, "ultimate_bt": KEY_NAMES,
 LIVE_BITS = {"ultimate_bt": {0x2000: "A", 0x1000: "B", 0x10: "X", 0x20: "Y", 0x400: "LB", 0x800: "RB", 0x4000: "LT", 0x8000: "RT",
            0x8: "Select", 0x1: "Start", 0x20000: "Home", 0x10000: "Star", 0x2: "L3", 0x4: "R3",
            0x200: "Up", 0x100: "Down", 0x80: "Left", 0x40: "Right", 0x4000000: "P1", 0x2000000: "P2"}}
+
+PICKER_ORDER = {key: picker_order(names) for key, names in KEY_NAMES_FOR.items()}

@@ -21,20 +21,25 @@ this repository.
 | `TILE_HI` | `#333333` | home squares, hover of the back link |
 | `LINE` | `#4C4C4C` | hover of the home squares |
 | `FG` | `#FFFFFF` | primary text, current profile, slider thumbs |
-| `SUBTLE` | `#BBBBBB` | device name, back links |
-| `TAB_FG` | `#B7B7B7` | tab labels |
+| `SUBTLE` | `#BBBBBB` | device name, back links, tab labels, current profile, vibration numbers |
 | `MUTED` | `#989898` | setting labels, home square labels, hints |
-| `ROW_FG` / `ROW_LINE` / `ROW_HOVER` / `DIM` | `#A2A2A2` / `#282828` / `#454545` / `#727272` | Profiles page |
+| `ROW_FG` / `ROW_LINE` / `ROW_HOVER` / `DIM` / `DOTS` | `#A2A2A2` / `#282828` / `#454545` / `#727272` / `#515151` | Profiles page (rows drawn at 60 %) |
 | `GLYPH` / `LEADER` | `#8B8B8B` / `#4A4A4A` | Mapping page function labels and their lines |
-| `PANEL` | `#232323` | RGB and Motion panels, Settings dialog |
+| `PANEL` | `#232323` | RGB and Motion panels |
+| `DIALOG_BG` / `DIALOG_FG` / `DIALOG_LINE` | `#212121` / `#D3D3D3` / `#707070` | Settings dialog (over the window dimmed to 40 %) |
+| `CARD_LINE` | `#5C5C5C` | Firmware page: border of a device card that is not selected |
 | `TRACK` / `SWITCH_OFF` / `KNOB_OFF` | `#2E2E2E` / `#2B2B2B` / `#AAAAAA` | slider track, switch off |
 | `ACCENT` | `#80D5FF` | selection: active tab and its underline, slider fill, remapped function |
 | `ACCENT_DEEP` | `#296785` | filled controls: switch on, Front/Back, active profile |
 | `WARN` | `#DB9B34` | notices (the official app's orange tip text) |
 | `DANGER` | `#E94141` | errors, disconnection |
 
-Type: MiSans when installed (the official app's font), else Inter / Cantarell / Noto Sans. Device name 16 pt, tab
-labels 10 pt, setting labels 11 pt, hints 9 pt.
+Type: Arial, which is what the official app draws with under Wine (Liberation Sans or Arimo on Linux, same metrics),
+in pixel sizes read from its BAML: device name 22 px, current profile 20 px, setting labels 19 px, back labels 16 px,
+range numbers 16 px, tab labels 14 px.
+
+Shapes: rounded corners are true arcs; pills, switches, slider thumbs, the stick disks, trigger arcs and the Front /
+Back buttons are drawn antialiased with Pillow (Tk canvases draw jagged shapes), plain canvas shapes without it.
 
 ## Structure
 
@@ -65,6 +70,11 @@ Pillow) the traced vector drawing is used. The renders are never copied into the
 | 2026-12-04 | Mapping page: the official app's labels (face buttons on the front view, shoulders and paddles on the back view); Home and Star clickable on the render only | Same reading as the original; Home and Star labels crossed the face buttons' leaders |
 | 2026-12-04 | The settings column scrolls when the window is short | A wrapped banner or a small screen pushed the last settings out of reach |
 | 2026-12-04 | Backup / Restore on the Profiles page, language in the gear's dialog, Reload in the status line | Where the official app keeps profile files and its settings |
+| 2026-12-04 | Pixel parity pass: every page measured against screenshots and a recording of the official app reacting to a real controller, then checked by a blind reviewer (see `docs/PARIDADE.md`) | "Not 1:1": the user compared both side by side |
+| 2026-12-04 | Arial instead of MiSans | The official app shows Arial under Wine, which is what users compare with |
+| 2026-12-04 | Live overlays copied from the recording: fixed-size stick disks with the value beside the cursor, trigger arcs with the cursor climbing them, vibration rings; no press highlights on the settings pages | Same behaviour as the official app |
+| 2026-12-04 | The picker shows the official 18 functions; the others this app offers sit behind "More functions" (opened by itself when the button already has one) | Same page as the official app without losing functions |
+| 2026-12-04 | Device details (path, mode, edition) moved from the Firmware page to the About tab | The official Firmware page shows only the cards and the version |
 
 ## Open questions
 

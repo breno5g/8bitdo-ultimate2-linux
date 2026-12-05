@@ -93,7 +93,7 @@ def test_settings_roundtrip_missing_and_broken(settings_file, monkeypatch, tmp_p
 
 # ---------------------------------------------------------------- language selector and restart
 def _select(app):
-    return next(w for w in walk(app.dialog) if isinstance(w, widgets.Select) and w.var is app.lang_pick)
+    return next(w for w in walk(app.dialog) if isinstance(w, widgets.Dropdown) and w.var is app.lang_pick)
 
 
 def test_language_select_shows_both_languages_untranslated(app):
@@ -160,13 +160,14 @@ def test_app_in_english_shows_english_texts(monkeypatch):
     a = make_app(monkeypatch)
     try:
         labels = {w.text for w in walk(a) if isinstance(w, widgets.Pill)}
-        assert {"Reload", "Restore backup", "Back up", "Front", "Back", "Edit the active profile"} <= labels
+        assert {"Reload", "Back up", "Edit the active profile", "Reset all buttons"} <= labels
+        assert [t for b, _t in a.view_btns.values() for t in texts(b)] == ["Front", "Back"]
         tabs = [t for w in a.tiles.values() for t in texts(w)]
-        assert tabs == ["Mapping", "Sticks", "Triggers", "Vibration", "RGB", "Motion"]
+        assert tabs == ["Mapping", "Stick", "Trigger", "Vibration", "RGB", "Motion"]       # the official names
         assert {"Profiles", "Firmware"} == {t for b in a.home_buttons for t in texts(b)}
-        assert "Profiles" in texts(a.back_btn) and "Reset all buttons" in labels
+        assert "Profiles" in texts(a.back_btn)
         titles = [w.cget("text") for w in walk(a) if w.winfo_class() == "Label"]
-        assert {"Language", "Current profile:", "Profiles on the controller", "Map motion sensing to:"} <= set(titles)
+        assert {"Languages", "Current Profile:", "Current Profile", "Restore backup", "Map motion sensing to:"} <= set(titles)
         a.set_status(i18n._("Alterações pendentes…"))
         assert a.status.cget("text") == "Pending changes…"
     finally:

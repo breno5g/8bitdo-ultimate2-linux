@@ -14,7 +14,31 @@ def rr_points(x1, y1, x2, y2, r):
 
 
 def rounded(c, x1, y1, x2, y2, r, **kw):
-    return c.create_polygon(rr_points(x1, y1, x2, y2, r), smooth=True, **kw)
+    """Rectangle with circular corners of radius ``r`` (a pill when ``r`` is half its height). Drawn from arc points:
+    a smoothed polygon of :func:`rr_points` only rounds about half of ``r``."""
+    r = max(0.0, min(r, (x2 - x1) / 2, (y2 - y1) / 2))
+    steps = max(2, round(r / 2))
+    pts = []
+    for cx, cy, a0 in ((x2 - r, y1 + r, -90), (x2 - r, y2 - r, 0), (x1 + r, y2 - r, 90), (x1 + r, y1 + r, 180)):
+        for k in range(steps + 1):
+            a = math.radians(a0 + 90 * k / steps)
+            pts += [cx + r * math.cos(a), cy + r * math.sin(a)]
+    return c.create_polygon(pts, **kw)
+
+
+def smooth_image(master, key, w, h, paint, k=4):
+    """Antialiased RGBA picture of ``w`` x ``h`` pixels (Tk canvases draw jagged shapes), cached on the Tk root by
+    ``key``: ``paint(draw, k)`` draws on a Pillow ``ImageDraw`` ``k`` times larger. None without Pillow."""
+    cache = master._root().__dict__.setdefault("_smooth", {})
+    if key not in cache:
+        try:
+            from PIL import Image, ImageDraw, ImageTk
+        except ImportError:
+            return None
+        im = Image.new("RGBA", (max(1, round(w * k)), max(1, round(h * k))), (0, 0, 0, 0))
+        paint(ImageDraw.Draw(im), k)
+        cache[key] = ImageTk.PhotoImage(im.resize((max(1, round(w)), max(1, round(h))), Image.LANCZOS), master=master)
+    return cache[key]
 
 
 def stadium(x1, y1, x2, y2, steps=12):
