@@ -27,6 +27,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   the previous drawing's live overlay.
 * Fixed: the notices (profile not active, Bluetooth read-only, X/D conflict, wireless DInput) pushed every page down;
   they now float, stacked, over free space of the page, clear of the gear, the back link and the tabs.
+* Macros on the Ultimate 2 (#20): `u2ctl macros` reads them with their steps as JSON and `u2ctl apply-macros` writes
+  them. The steps live in flash apart from the config record; their commands and layout, reverse-engineered from the
+  app and `8BitDoAdvance.dll`, are in `docs/PROTOCOL.md`.
+* Tests can no longer open a real device node, even after `monkeypatch.undo()`.
 
 ## 0.1.0-beta.8 — 2026-10-22
 
