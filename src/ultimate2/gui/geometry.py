@@ -77,6 +77,7 @@ STICK_WELLS = [(93, 106, 32), (281, 177, 32)]
 DETAILS = [((60, 168), (36, 233), (26, 280), (34, 318)), ((380, 168), (404, 233), (414, 280), (406, 318)),
            ((84, 306), (118, 250), (136, 240), (304, 240), (322, 250), (356, 306))]
 
+BACK_ROOM = 8                    # Macros tab: its back view drawn this much lower, room for RB's 40 px frame
 CALLOUT_ROOM = 110               # Buttons page: room for the function labels on each side of the drawing
 # the official Mapping page's labels over its front and back renders (the back view shows the shoulders and paddles):
 # button -> (centre of the glyph, leader polyline), in pixels of the official 960x740 render, measured on the official

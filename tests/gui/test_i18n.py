@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from ultimate2.gui import app as app_mod, catalog, i18n, theme, widgets
+from ultimate2.gui import app as app_mod, catalog, i18n, macro_pages, theme, widgets
 
 from .conftest import make_app, texts, walk
 
@@ -61,7 +61,7 @@ def _literals():
 def _constants():
     """Portuguese labels of the module-level constants that are translated where they are displayed."""
     return ({t for t, _k in catalog.SECTIONS} | set(theme.THEME_NAMES.values()) | {sk["name"] for sk in theme.SKINS.values()}
-            | {label for _k, label, _t in catalog.LED_TARGETS}) - NEUTRAL
+            | {label for _k, label, _i in macro_pages.MODES}) - NEUTRAL
 
 
 def test_every_wrapped_literal_is_in_en_and_en_has_no_unused_keys():
@@ -163,7 +163,7 @@ def test_app_in_english_shows_english_texts(monkeypatch):
         assert {"Reload", "Back up", "Edit the active profile", "Reset all buttons"} <= labels
         assert [t for b, _t in a.view_btns.values() for t in texts(b)] == ["Front", "Back"]
         tabs = [t for w in a.tiles.values() for t in texts(w)]
-        assert tabs == ["Mapping", "Stick", "Trigger", "Vibration", "RGB", "Motion"]       # the official names
+        assert tabs == ["Mapping", "Macros", "Stick", "Trigger", "Vibration", "RGB", "Motion"]   # the official names
         assert {"Profiles", "Firmware"} == {t for b in a.home_buttons for t in texts(b)}
         assert "Profiles" in texts(a.back_btn)
         titles = [w.cget("text") for w in walk(a) if w.winfo_class() == "Label"]

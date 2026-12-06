@@ -6,7 +6,7 @@ import threading
 import time
 from tkinter import filedialog, messagebox
 
-from .. import battery, config, device, discovery, models, protocol
+from .. import battery, config, device, discovery, macros, models, protocol
 from . import theme
 from .i18n import _
 from .theme import DANGER, DEFAULT_SKIN, EDITION_SKINS, MUTED, SKINS, THEME_NAMES
@@ -18,7 +18,43 @@ def cache_path():
     return os.path.join(base, "ultimate2", "ultimate24g-d.bin")
 
 
+def macro_steps(dev, cfg):
+    """``{(slot, record): steps}`` of the macros the record ``cfg`` declares, on models that keep them apart."""
+    if not dev.model.macro_steps:
+        return {}
+    doc = config.decode(cfg)
+    return {(s, i): dev.read_macro(doc["gamepad_mode"], s, i, min(r["max_steps"], macros.MAX_STEPS) * macros.STEP.size)
+            for s, i, r in macros.present(doc)}
+
+
 class DeviceSync:
+    # ------------------------------------------------------------ vibration test
+    def rumble(self, left, right):
+        """Run the left / right motor at strength ``left`` / ``right`` (0-1; Vibration page, LT / RT held), like the
+        official app; nothing happens when the controller has no rumble node (looked for again every 2 s)."""
+        want = (round(left * 0xFFFF), round(right * 0xFFFF))
+        motor = getattr(self, "_rumble", None)
+        if motor is None:
+            if want == (0, 0) or time.time() < getattr(self, "_rumble_retry", 0):
+                return
+            self._rumble_retry = time.time() + 2
+            try:
+                dev = next(discovery.find_devices(), None)
+                node = dev and discovery.find_rumble_node(dev[2])
+                motor = self._rumble = node and device.Rumble(node)
+            except OSError:
+                motor = None
+            if not motor:
+                return
+        try:
+            motor.set(*want)
+        except OSError:                             # unplugged or switched off: found again later
+            self._rumble = None
+            try:
+                motor.close()
+            except OSError:
+                pass
+
     # ------------------------------------------------------------ status line / connection pill
     def set_status(self, text, error=False):
         self.status.configure(text=text, fg=DANGER if error else MUTED)
@@ -44,7 +80,8 @@ class DeviceSync:
             c.create_line(15 * s, 17 * s, 22 * s, 10 * s, fill=DANGER, width=w, capstyle="round")
         self.fw_label.configure(text=_("Versão atual do firmware V{}").format(state[0]) if state and state[0] else "")
         if state and state[1] is not None:                   # battery outline, fill to the level, then the %
-            battery, px, bw, bh, top = state[1], 32 * s, 22 * s, 11 * s, 6 * s
+            px = c.bbox("all")[2] + 12 * s                   # clear of the link icon (the official badge has no battery)
+            battery, bw, bh, top = state[1], 22 * s, 11 * s, 6 * s
             c.create_rectangle(px, top, px + bw, top + bh, outline=col, width=max(1, round(1.5 * s)))
             c.create_rectangle(px + bw, top + 3 * s, px + bw + 2.5 * s, top + bh - 3 * s, fill=col, outline="")
             level = min(max(battery, 0), 100) / 100
@@ -179,10 +216,12 @@ class DeviceSync:
     def apply_theme(self):
         """Send the LED theme chosen in ``v["theme"]`` (applies at once, for every profile)."""
         t = self.v["theme"].get()
-        if self.preview_only or t == self.theme_dev or t not in protocol.THEMES or self.doc is None:
+        if self.preview_only or t not in protocol.THEMES or self.doc is None:
             return
-        if self.busy:
+        if self.busy:                                # a write still running may change theme_dev
             self.after(300, self.apply_theme)
+            return
+        if t == self.theme_dev:
             return
 
         def done(_r):
@@ -222,11 +261,12 @@ class DeviceSync:
 
         def job(dev):
             m = dev.model
-            return (m, dev.path, dev.pid, dev.info(), dev.read_config(), dev.get_theme() if m.leds else None,
-                    dev.edition(), dev.pad_status() if m.pad_status else None)
+            cfg = dev.read_config()
+            return (m, dev.path, dev.pid, dev.info(), cfg, dev.get_theme() if m.leds else None,
+                    dev.edition(), dev.pad_status() if m.pad_status else None, macro_steps(dev, cfg))
 
         def done(r):
-            model, path, pid, info, cfg, led_theme, edition, pad = r
+            model, path, pid, info, cfg, led_theme, edition, pad, steps = r
             self.set_model(model)
             if pad:                         # through the dongle, info() is the dongle's: use the controller's own
                 edition, info = pad["edition"], pad
@@ -238,6 +278,7 @@ class DeviceSync:
             self.v["theme"].set(led_theme if led_theme in protocol.THEMES else 0)
             self.base = cfg
             self.doc = config.decode(cfg, model.layout or None)
+            self.import_device_macros(self.doc, steps)
             self.active_slot = self.doc["cur_slot"]
             fw = f"{info['firmware'] / 100:.2f}" if info else "?"
             bt = battery.bluetooth() if model is models.ULTIMATE_24G else None   # also on Bluetooth, configured

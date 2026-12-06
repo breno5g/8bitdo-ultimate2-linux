@@ -31,6 +31,25 @@ This project follows [Semantic Versioning](https://semver.org/).
   them. The steps live in flash apart from the config record; their commands and layout, reverse-engineered from the
   app and `8BitDoAdvance.dll`, are in `docs/PROTOCOL.md`.
 * Tests can no longer open a real device node, even after `monkeypatch.undo()`.
+* `u2gui` **Macros** tab (Ultimate 2), like the official app's: click a button to list the macro library kept on this
+  computer (`~/.local/share/ultimate2/macros/`), activate a macro on it (M1–M4 on the picture, four per profile),
+  rename, copy or delete one; the editor sets Single / Repeated / Multiple, the intervals and a uniform time, records
+  presses and stick directions from the controller and edits the times between them. Macros found on the controller
+  join the library when it is read.
+* Fixed: holding LT / RT on the Vibration page only animated the rings; the controller's left / right motor now runs
+  too, through the kernel's force feedback on its input node, at the strength set on the page.
+* `u2gui` no longer offers stick directions (LS / RS up, down, left, right) in the Ultimate 2's function picker: its
+  firmware ignores them (a back paddle and Y mapped to them sent no input). A profile that already holds one keeps it.
+* `u2gui` Triggers page like the official one when a range changes: the arcs are dark outside the range, the number
+  beside the cursor is the value the controller sends (the travel mapped through the range), the thumbs keep 0 and
+  100 under them and show the dragged value in a box above.
+* `u2gui` **RGB** tab rebuilt after the official one: **Default** (Off, Tracing RGB, Background RGB, with the speed
+  and the effect's colour and background colour) and **Custom** (a colour per LED). Click an LED on the rings to pick
+  it, Ctrl to pick more, "Sync left/right RGB" to take the matching LED of the other ring; the official colour editor
+  (presets, wheel, hex / R / G / B, Dark–Light bar). The rings show each LED's colour, drawn smooth; dragging on the
+  wheel or the bar previews the colour and writes it to the controller on release.
+* Fixed: switching the LED theme twice before the first write finished could leave the controller on the first one.
+* Home: a 12 px gap between the connection icon and the battery, which sat almost against each other.
 
 ## 0.1.0-beta.8 — 2026-10-22
 

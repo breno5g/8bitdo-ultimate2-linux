@@ -23,6 +23,9 @@ def test_set_status_and_connected(app):
     app.set_connected(("1.10", 80))
     assert badge(app) == ("1.10", False) and arcs() == {theme.LINK}
     assert c.itemcget(c.find_withtag("battery")[0], "text") == "80%"
+    icon = c.bbox(*[i for i in c.find_all() if c.type(i) in ("arc", "oval", "image")])
+    outline = next(i for i in c.find_all() if c.type(i) == "rectangle")
+    assert c.coords(outline)[0] - icon[2] >= 12 * app.s                  # a gap between the Wi-Fi and the battery
     fills = lambda: [c.itemcget(i, "fill") for i in c.find_all() if c.type(i) == "rectangle"]
     app.set_connected(("1.10", 10))                          # low battery: red level
     assert theme.DANGER in fills()

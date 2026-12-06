@@ -95,3 +95,21 @@ def test_find_input_node_event_fallback(sysroot):
 def test_find_input_node_none(sysroot):
     usb = make_hid(sysroot, 0, hid_ev(VID, 0x6012), b"\x06\x7a\xff")
     assert d.find_input_node(usb) is None
+
+
+def test_find_rumble_node(sysroot):
+    usb = make_hid(sysroot, 0, hid_ev(VID, 0x310B), b"\x06\xa0\xff")
+    other = make_hid(sysroot, 1, hid_ev(VID, 0x310B), b"\x06\xa0\xff", usb="1-2")
+    # event1: the receiver's keyboard (no force feedback); event2: another pad's; event3: this pad's joystick
+    for name, base, ff in (("event1", usb, None), ("event2", other, "107030000 0"), ("event3", usb, "107030000 0"),
+                           ("event4", usb, "0")):
+        n = sysroot / "class" / "input" / name
+        tgt = os.path.join(base, "1-1:1.0", "input", "in_" + name)
+        os.makedirs(os.path.join(tgt, "capabilities"))
+        if ff is not None:
+            with open(os.path.join(tgt, "capabilities", "ff"), "w") as f:
+                f.write(ff + "\n")
+        n.mkdir(parents=True)
+        (n / "device").symlink_to(tgt)
+    assert d.find_rumble_node(usb) == "/devx/input/event3"
+    assert d.find_rumble_node(usb + "x") is None

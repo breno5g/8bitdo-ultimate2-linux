@@ -90,6 +90,30 @@ def test_trigger_cursors_climb_their_arcs_with_the_pressure(papp):
     assert len([i for i in c.find_withtag("overlay") if c.type(i) == "image"]) == 4   # 2 arcs, 2 cursors
 
 
+def test_the_arc_shows_the_range_and_the_value_sent(papp):
+    """Like the official arcs: dark outside the trigger's range; beside the cursor (still at the travel) the value
+    the controller sends, the travel mapped through the range."""
+    c = papp.page_canvas["triggers"]
+    lt = papp.overlay_items[c]["LT"]
+    t = papp.v["triggers"]
+    arc = c.itemcget(lt["arc"], "image")
+    t["left_start"].set(94)                                  # 37 %
+    papp.pad_axes.update({2: round(-32767 + 65534 * .65), 5: -32767})
+    papp.trigger_live(c)
+    assert c.itemcget(lt["arc"], "image") != arc and lt["range"] == (94 / 255, 1.0)
+    assert c.itemcget(lt["label"], "text") == "44"           # (65 - 36.9) / 63.1, rounded down
+    papp.pad_axes.update({2: round(-32767 + 65534 * .3)})
+    papp.trigger_live(c)
+    assert c.itemcget(lt["label"], "text") == ""             # inside the dead zone: nothing sent
+    t["left_end"].set(94)                                    # no range left: all or nothing at its point
+    papp.pad_axes.update({2: 32767})
+    papp.trigger_live(c)
+    assert c.itemcget(lt["label"], "text") == "100"
+    t["left_start"].set(0), t["left_end"].set(255)
+    papp.pad_axes.clear()
+    papp.trigger_live(c)
+
+
 def test_the_drawing_has_no_trigger_overlay(app):
     c = app.page_canvas["triggers"]
     assert c not in app.overlay_items
@@ -163,3 +187,68 @@ def test_link_icon_is_the_official_one_when_connected(papp):
 def test_disk_is_cached(papp):
     assert papp.disk(40) is papp.disk(40) and papp.disk(40).width() == 80
     assert papp.disk(40, rim=True) is not papp.disk(40)
+
+
+def test_holding_a_trigger_runs_its_motor(app, monkeypatch):
+    """The official vibration test: LT runs the left motor, RT the right one, until released or the page is left."""
+    from ultimate2 import device, discovery
+    motors = []
+
+    class Motor:
+        def __init__(self, node):
+            self.node, self.sent, self.closed = node, [], False
+            motors.append(self)
+
+        def set(self, strong, weak):
+            self.sent.append((strong, weak))
+
+        def close(self):
+            self.closed = True
+    monkeypatch.setattr(device, "Rumble", Motor)
+    app._rumble, app._rumble_retry = None, 0
+    app.v["rumble_l"].set(5)
+    app.v["rumble_r"].set(5)
+    app.show("rumble")
+    c = app.page_canvas["rumble"]
+    app.vibration_live(c, 0.0)                          # no rumble node: nothing, looked for again in 2 s
+    app.pad_axes[2] = 32767
+    app.vibration_live(c, 0.0)
+    assert motors == [] and app._rumble_retry > 0
+    monkeypatch.setattr(discovery, "find_rumble_node", lambda usb_dir: "/dev/input/event9")
+    app._rumble_retry = 0
+    app.vibration_live(c, 0.0)
+    app.pad_axes[5] = 32767
+    app.vibration_live(c, 0.0)
+    app.pad_axes.clear()
+    app.vibration_live(c, 0.0)
+    assert motors[0].node == "/dev/input/event9" and motors[0].sent == [(0xFFFF, 0), (0xFFFF, 0xFFFF), (0, 0)]
+    app.pad_axes[5] = 32767
+    app.vibration_live(c, 0.0)
+    app.show("home")
+    app.animate()                                       # the test ends with its page
+    assert motors[0].sent[-2:] == [(0, 0xFFFF), (0, 0)]
+    app.show("rumble")
+    app.v["rumble_r"].set(2)                            # the strength follows the page's slider
+    app.vibration_live(c, 0.0)
+    assert motors[0].sent[-1] == (0, round(2 / 5 * 0xFFFF))
+    app.show("home")
+    app.animate()
+
+    def gone(*a):
+        raise OSError("unplugged")
+    motors[0].set = gone
+    app.show("rumble")
+    app.vibration_live(c, 0.0)                          # unplugged: dropped, found again later
+    assert app._rumble is None and motors[0].closed
+    app._rumble_retry = 0
+    app.vibration_live(c, 0.0)
+    motors[1].set = gone
+    motors[1].close = gone
+    app.vibration_live(c, 0.0)                          # nothing to close either
+    assert app._rumble is None
+    monkeypatch.setattr(discovery, "find_devices", gone)
+    app._rumble_retry = 0
+    app.vibration_live(c, 0.0)                          # no device at all
+    assert app._rumble is None and len(motors) == 2
+    app.pad_axes.clear()
+    app.show("home")

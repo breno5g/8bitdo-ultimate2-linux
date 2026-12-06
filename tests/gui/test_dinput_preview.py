@@ -178,6 +178,11 @@ def test_preview_hover_help_and_reload(monkeypatch, fake, lang, words):
             popup.update_idletasks()
             assert popup.winfo_rooty() + popup.winfo_reqheight() <= bottom
             a.preview_tip.hide()
+            patch.setattr(profile, "winfo_rooty", lambda: 0)         # at the top it goes below, whatever the screen
+            a.preview_tip._show(profile, "Profile", 0)
+            a.preview_tip.window.update_idletasks()
+            assert a.preview_tip.window.winfo_rooty() >= profile.winfo_height()
+            a.preview_tip.hide()
         # Moving away before the hover delay must cancel the pending popup.
         monkeypatch.setattr(theme, "TOOLTIP_MS", 60000)
         tile.event_generate("<Enter>")

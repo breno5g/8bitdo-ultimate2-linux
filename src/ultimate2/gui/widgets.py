@@ -1,11 +1,9 @@
-"""Reusable rounded widgets drawn on canvases: Pill, panel, field, Slider, Toggle and the ColorPicker."""
-import math
+"""Reusable rounded widgets drawn on canvases: Pill, panel, field, Slider, Toggle, Popup and more."""
 import tkinter as tk
 import tkinter.font as tkfont
 
 from . import theme
-from .drawing import hex_to_hsv, hsv_to_hex, mix, rounded, rr_points, smooth_image
-from .i18n import _
+from .drawing import mix, rounded, smooth_image
 from .theme import ACCENT, BG, FG, LINE, MUTED, TILE, TILE_HI
 
 
@@ -52,11 +50,81 @@ class Tooltip:
             self.window = None
 
 
+class Popup(tk.Toplevel):
+    """A menu drawn like the official app's (Tk's own menus have short rows): a rounded panel of ``row`` px rows, each
+    a label with its icon on the ``icons`` side, ``pad`` px of panel above and below, at root position ``(x, y)``.
+    ``rows``: ``(label, image or None, command)``, optionally a fourth item, the icon under the pointer; ``under``:
+    the colour behind its corners. The row under the pointer is lit, its label white. A click outside it or Escape
+    closes it."""
+
+    def __init__(self, master, s, rows, x, y, width, under, icons="right", row=44, pad=0, fg=None, on_close=None):
+        super().__init__(master)
+        self.overrideredirect(True)
+        self.rows, self.on_close = rows, on_close
+        w, h = round(width * s), round((row * len(rows) + 2 * pad) * s)
+        c = self.canvas = tk.Canvas(self, width=w, height=h, bg=under, highlightthickness=0)
+        c.pack()
+        img = smooth_image(c, ("popup", w, h, s), w, h,
+                           lambda d, k: d.rounded_rectangle((0, 0, w * k - 1, h * k - 1), 4 * s * k, fill=TILE_HI), box=True)
+        if img is not None:
+            c.create_image(0, 0, image=img, anchor="nw")
+        else:
+            rounded(c, 0, 0, w, h, 4 * s, fill=TILE_HI, outline="")
+        self.fg, self.s, self.row, self.pad = fg or theme.SUBTLE, s, row, pad
+        self.labels, self.icons, self.hits = [], [], []
+        for i, (label, img, _cmd, *_lit) in enumerate(rows):
+            top, mid, tag = (pad + i * row) * s, (pad + (i + .5) * row) * s, f"row{i}"
+            self.hits.append(c.create_rectangle(0, top, w, top + row * s, fill="", outline="", tags=tag))
+            self.labels.append(c.create_text((54 if icons == "left" else 20) * s, mid, text=label, anchor="w",
+                                             fill=self.fg, font=theme.px(14), tags=tag))
+            self.icons.append(c.create_image(10 * s if icons == "left" else w - 20 * s, mid, image=img or "",
+                                             anchor="w" if icons == "left" else "e", tags=tag))
+            c.tag_bind(tag, "<Button-1>", lambda e, i=i: self.choose(i))
+            c.tag_bind(tag, "<Enter>", lambda e, i=i: self.light(i, True))
+            c.tag_bind(tag, "<Leave>", lambda e, i=i: self.light(i, False))
+        self.geometry(f"+{x}+{y}")
+        self.bind("<Button-1>", lambda e: self.close() if e.widget is self else None)   # grabbed: a click elsewhere
+        self.bind("<Escape>", lambda e: self.close())
+        self.update_idletasks()
+        try:
+            self.grab_set()
+        except tk.TclError:                         # not viewable (a withdrawn main window): nothing to grab
+            pass
+        self.focus_set()
+
+    def light(self, i, on):
+        """Row ``i`` under the pointer: the official lighter box 4 px in from the sides, white label and icon."""
+        c, s = self.canvas, self.s
+        c.delete("lit")
+        label, img, _cmd, *lit = self.rows[i]
+        c.itemconfigure(self.labels[i], fill=FG if on else self.fg)
+        c.itemconfigure(self.icons[i], image=(lit[0] if on and lit and lit[0] else img) or "")
+        if not on:
+            return
+        w, h, top = int(c.cget("width")) - 8 * s, self.row * s, (self.pad + i * self.row) * s
+        box = smooth_image(c, ("popup-lit", w, h), w, h,
+                           lambda d, k: d.rounded_rectangle((0, 0, w * k - 1, h * k - 1), 3 * s * k, fill=theme.MENU_HOVER),
+                           box=True)
+        item = (c.create_image(4 * s, top, image=box, anchor="nw", tags="lit") if box is not None else
+                rounded(c, 4 * s, top, 4 * s + w, top + h, 3 * s, fill=theme.MENU_HOVER, outline="", tags="lit"))
+        c.tag_lower(item, self.hits[i])             # under the row's hit area: the pointer stays on the row
+
+    def choose(self, i):
+        self.close()
+        self.rows[i][2]()
+
+    def close(self):
+        self.grab_release()
+        self.destroy()
+        if self.on_close:
+            self.on_close()
+
+
 class Pill(tk.Canvas):
     """Rounded button/chip: fill, hover, optional colour dot (canvas tag ``"dot"``); stretches with its cell."""
 
     def __init__(self, parent, text, s, cmd=None, fill=TILE_HI, fg=FG, hover=LINE, font=None, radius=None,
-                 padx=16, pady=8, dot=False):
+                 padx=16, pady=8, dot=False, dy=0, hover_fg=None):
         font = font or (theme.FAMILY, 10)
         f = tkfont.Font(root=parent, font=font)
         self.dot_w = int(22 * s) if dot else 0
@@ -65,7 +133,8 @@ class Pill(tk.Canvas):
         self.text, self.font_, self.s, self.radius = text, font, s, radius
         self.fill, self.fg, self.hover, self.base, self.dot = fill, fg, hover, fill, dot
         self.dot_fill = "#000000"
-        self.cmd = cmd
+        self.cmd, self.dy = cmd, dy                 # dy: the label this much lower (official dialog buttons: up)
+        self.hover_fg, self.hovered = hover_fg, False   # hover_fg: the label's colour under the pointer
         self.bind("<Configure>", lambda e: self.draw())
         if cmd:
             self.bind("<Button-1>", lambda e: cmd())
@@ -75,6 +144,7 @@ class Pill(tk.Canvas):
         self.draw()
 
     def _hover(self, on):
+        self.hovered = on
         self.fill = self.hover if on else self.base
         self.draw()
 
@@ -104,7 +174,8 @@ class Pill(tk.Canvas):
             d = 7 * self.s
             x = cx - tkfont.Font(root=self, font=self.font_).measure(self.text) / 2 - 12 * self.s
             self.create_oval(x - d, h / 2 - d, x + d, h / 2 + d, fill=self.dot_fill, outline=LINE, tags="dot")
-        self.create_text(cx, h / 2, text=self.text, fill=self.fg, font=self.font_)
+        fg = self.hover_fg if self.hovered and self.hover_fg else self.fg
+        self.create_text(cx, h / 2 + self.dy * self.s, text=self.text, fill=fg, font=self.font_)
 
 
 def panel(parent, s, fill=TILE, radius=14, padx=18, pady=14):
@@ -213,10 +284,13 @@ class Slider(tk.Canvas):
 class RangeSlider(Slider):
     """Two thumbs on one track (start and end of a range, ``start <= end``) with their values under them, like the
     official stick and trigger ranges. ``start_min`` / ``start_max`` / ``end_min`` keep the thumbs inside the
-    firmware's limits; ``fmt`` turns a value into the number shown."""
+    firmware's limits; ``fmt`` turns a value into the number shown. ``labels``: fixed texts under the two thumbs
+    instead (the official trigger ranges always show 0 and 100); ``tip``: the dragged thumb's value then shows in a
+    white box above it, through this format."""
 
-    def __init__(self, parent, start, end, lo, hi, s, fmt=str, start_min=None, start_max=None, end_min=None):
-        self.start, self.end, self.fmt = start, end, fmt
+    def __init__(self, parent, start, end, lo, hi, s, fmt=str, start_min=None, start_max=None, end_min=None,
+                 labels=None, tip=None):
+        self.start, self.end, self.fmt, self.labels, self.tip_fmt, self.tip = start, end, fmt, labels, tip, None
         self.start_min = lo if start_min is None else start_min
         self.start_max = hi if start_max is None else start_max
         self.end_min = lo if end_min is None else end_min
@@ -224,7 +298,24 @@ class RangeSlider(Slider):
         super().__init__(parent, start, lo, hi, s)
         self.configure(height=int(54 * s))
         end.trace_add("write", lambda *_: self.draw())
-        self.bind("<ButtonRelease-1>", lambda e: setattr(self, "grab", None))
+        self.bind("<ButtonRelease-1>", lambda e: self.release())
+
+    def release(self):
+        self.grab = None
+        if self.tip is not None:
+            self.tip.place_forget()
+
+    def show_tip(self):
+        """The dragged thumb's value in the official white box, 41 px above the track."""
+        if self.tip_fmt is None or self.grab is None:
+            return
+        s = self.s
+        if self.tip is None:
+            self.tip = tk.Label(self.master, bg=FG, fg=TILE_HI, font=theme.px(14))
+        self.tip.configure(text=self.tip_fmt(self.grab.get()))
+        self.tip.place(x=self.winfo_x() + self.x_of(self.grab.get()), y=self.winfo_y() + (self.TRACK_Y - 41) * s,
+                       anchor="s", width=int(38 * s), height=int(23 * s))
+        self.tip.lift()
 
     def _at(self, e):
         v = self.value_at(e.x)
@@ -237,6 +328,7 @@ class RangeSlider(Slider):
             v = min(self.hi, max(v, self.start.get(), self.end_min))
         if v != self.grab.get():
             self.grab.set(v)
+        self.show_tip()
 
     def draw(self):
         self.delete("all")
@@ -245,9 +337,10 @@ class RangeSlider(Slider):
         s = self.s
         xa, xb = self.x_of(self.start.get()), self.x_of(self.end.get())
         self.track(xa, xb)
-        for x, var in ((xa, self.start), (xb, self.end)):
+        for i, (x, var) in enumerate(((xa, self.start), (xb, self.end))):
             self.thumb(x)
-            self.create_text(x, (self.TRACK_Y + 27.5) * s, text=self.fmt(var.get()), fill=MUTED, font=theme.px(16))
+            text = self.labels[i] if self.labels else self.fmt(var.get())
+            self.create_text(x, (self.TRACK_Y + 27.5) * s, text=text, fill=MUTED, font=theme.px(16))
 
 
 class Toggle(tk.Canvas):
@@ -348,132 +441,3 @@ class ScrollColumn(tk.Frame):
         if total > h > 1:                           # the official app's thin white bar
             top, bottom = self.view.yview()
             self.bar.create_line(.5 * self.s, top * h, .5 * self.s, bottom * h, fill=FG, width=max(1, round(3 * self.s)))
-
-
-class ColorPicker(tk.Frame):
-    """Inline HSV picker in the style of iro.js: hue/saturation wheel, brightness bar, hex field, presets, recents.
-
-    ``on_change(color)`` is called for every user change (dragging calls it repeatedly).
-    """
-    PRESETS = ["#ff0000", "#ff7a00", "#ffd400", "#4cd964", "#00e5ff", "#0066ff", "#7a00ff", "#ff2bd6", "#ffffff", "#000000"]
-
-    def __init__(self, parent, s, on_change):
-        bg = parent["bg"]
-        super().__init__(parent, bg=bg)
-        self.s, self.on_change = s, on_change
-        self.h, self.sat, self.val = 0.0, 1.0, 1.0
-        self.recent = []
-        d = self.d = int(170 * s)
-        top = tk.Frame(self, bg=bg)
-        top.pack(anchor="w")
-        self.wheel = tk.Canvas(top, width=d, height=d, bg=bg, highlightthickness=0, cursor="crosshair")
-        self.wheel.pack(side="left")
-        self.img = tk.PhotoImage(master=self, width=d, height=d)
-        self._render_wheel(bg)
-        self.wheel.create_image(0, 0, image=self.img, anchor="nw")
-        self.knob = self.wheel.create_oval(0, 0, 0, 0, outline="#ffffff", width=max(2, round(2 * s)))
-        self.bar = tk.Canvas(top, width=int(22 * s), height=d, bg=bg, highlightthickness=0, cursor="hand2")
-        self.bar.pack(side="left", padx=int(14 * s))
-        self.bar_rects = [self.bar.create_rectangle(0, d * i / 48, 22 * s, d * (i + 1) / 48 + 1, outline="") for i in range(48)]
-        # mask the gradient's corners with the background so the bar reads as a rounded pill
-        self.bar.create_polygon(rr_points(-3 * s, -3 * s, 25 * s, d + 3 * s, 14 * s), smooth=True, fill="",
-                                outline=bg, width=int(7 * s))
-        self.bar_knob = self.bar.create_polygon(rr_points(0, 0, 1, 1, 0), smooth=True, fill="",
-                                                outline="#ffffff", width=max(2, round(2 * s)))
-        for w, fn in ((self.wheel, self._wheel_at), (self.bar, self._bar_at)):
-            w.bind("<Button-1>", fn)
-            w.bind("<B1-Motion>", fn)
-            w.bind("<ButtonRelease-1>", lambda e: self._remember())
-        info = tk.Frame(top, bg=bg)
-        info.pack(side="left", fill="y")
-        self.preview = tk.Canvas(info, width=int(64 * s), height=int(64 * s), bg=bg, highlightthickness=0)
-        self.preview.pack(anchor="w")
-        self.preview_dot = self.preview.create_oval(2, 2, 62 * s, 62 * s, outline=LINE, width=2)
-        self.hex = tk.StringVar()
-        e = field(info, self.hex, 8, ("Monospace", 11), s)
-        e.master.pack(anchor="w", pady=int(10 * s))
-        e.bind("<Return>", lambda ev: self._typed())
-        e.bind("<FocusOut>", lambda ev: self._typed())
-        tk.Label(info, text=_("Recentes"), bg=bg, fg=MUTED, font=(theme.FAMILY, 8)).pack(anchor="w")
-        self.recent_row = tk.Canvas(info, width=int(110 * s), height=int(40 * s), bg=bg, highlightthickness=0)
-        self.recent_row.pack(anchor="w")
-        presets = tk.Canvas(self, width=int(26 * s * len(self.PRESETS)), height=int(30 * s), bg=bg, highlightthickness=0)
-        presets.pack(anchor="w", pady=(int(10 * s), 0))
-        for i, c in enumerate(self.PRESETS):
-            x = (13 + 26 * i) * s
-            dot = presets.create_oval(x - 10 * s, 5 * s, x + 10 * s, 25 * s, fill=c, outline=LINE, width=1)
-            presets.tag_bind(dot, "<Button-1>", lambda e, c=c: self.choose(c))
-        self._update()
-
-    def _render_wheel(self, bg):
-        d, r0 = self.d, self.d / 2
-        rows = []
-        for y in range(d):
-            dy = y - r0 + .5
-            row = []
-            for x in range(d):
-                dx = x - r0 + .5
-                r = math.hypot(dx, dy)
-                row.append(bg if r > r0 else hsv_to_hex((math.atan2(-dy, dx) / (2 * math.pi)) % 1, r / r0, 1))
-            rows.append("{" + " ".join(row) + "}")
-        self.img.put(" ".join(rows))
-
-    def color(self):
-        return hsv_to_hex(self.h, self.sat, self.val)
-
-    def set(self, c):
-        """Show colour ``c`` (``#rrggbb``) without notifying."""
-        self.h, self.sat, self.val = hex_to_hsv(c[:7])
-        self._update()
-
-    def choose(self, c):
-        """Pick colour ``c`` as if the user did it."""
-        self.set(c)
-        self.on_change(self.color())
-        self._remember()
-
-    def _wheel_at(self, e):
-        r0 = self.d / 2
-        dx, dy = e.x - r0, e.y - r0
-        self.h = (math.atan2(-dy, dx) / (2 * math.pi)) % 1
-        self.sat = min(math.hypot(dx, dy) / r0, 1.0)
-        if self.val < .05:
-            self.val = 1.0            # picking a hue while black would show nothing
-        self._update()
-        self.on_change(self.color())
-
-    def _bar_at(self, e):
-        self.val = 1 - min(max(e.y / self.d, 0.0), 1.0)
-        self._update()
-        self.on_change(self.color())
-
-    def _typed(self):
-        t = self.hex.get().strip().lower()
-        t = t if t.startswith("#") else "#" + t
-        if len(t) == 7 and all(ch in "0123456789abcdef" for ch in t[1:]):
-            if t != self.color():
-                self.choose(t)
-        else:
-            self.hex.set(self.color())
-
-    def _remember(self):
-        c = self.color()
-        self.recent = [c] + [x for x in self.recent if x != c][:5]
-        self.recent_row.delete("all")
-        s = self.s
-        for i, c in enumerate(self.recent):
-            x, y = (12 + 24 * (i % 3)) * s, (10 + 20 * (i // 3)) * s
-            dot = self.recent_row.create_oval(x - 8 * s, y - 8 * s, x + 8 * s, y + 8 * s, fill=c, outline=LINE)
-            self.recent_row.tag_bind(dot, "<Button-1>", lambda e, c=c: self.choose(c))
-
-    def _update(self):
-        s, d, r0 = self.s, self.d, self.d / 2
-        a, rr = self.h * 2 * math.pi, self.sat * (r0 - 2)
-        x, y, k = r0 + rr * math.cos(a), r0 - rr * math.sin(a), 7 * s
-        self.wheel.coords(self.knob, x - k, y - k, x + k, y + k)
-        for i, item in enumerate(self.bar_rects):
-            self.bar.itemconfigure(item, fill=hsv_to_hex(self.h, self.sat, 1 - i / 47))
-        y = (1 - self.val) * d
-        self.bar.coords(self.bar_knob, *rr_points(2 * s, max(2, y - 4 * s), 20 * s, min(d - 2, y + 4 * s), 4 * s))
-        self.preview.itemconfigure(self.preview_dot, fill=self.color())
-        self.hex.set(self.color())

@@ -76,6 +76,16 @@ def find_input_node(usb_dir):
     return None
 
 
+def find_rumble_node(usb_dir):
+    """Event node of the same USB device whose force feedback can rumble (``FF_RUMBLE``, xpad's), or None."""
+    for n in sorted(glob.glob(SYS + "/class/input/event*")):
+        words = _read(n + "/device/capabilities/ff").split()      # hex words, the most significant first
+        bits = int(b"".join(b"%016x" % int(w, 16) for w in words) or b"0", 16)
+        if bits >> 0x50 & 1 and os.path.realpath(n + "/device").startswith(usb_dir + "/"):
+            return DEV + "/input/" + os.path.basename(n)
+    return None
+
+
 def find_bt_xinput():
     """Event node of a 1st-gen Ultimate Bluetooth on a cable in XInput mode (``2dc8:3106``, product
     :data:`~ultimate2.protocol.BT_PRODUCT`), or ``None``. Its 2.4G receiver shares the PID, not the name."""

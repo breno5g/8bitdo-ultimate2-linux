@@ -1,116 +1,11 @@
-"""widgets: ColorPicker, Slider, Toggle, Pill, panel, field."""
+"""widgets: Slider, Toggle, Pill, panel, field, Popup, Dropdown."""
 import re
 import tkinter as tk
-
-import pytest
 
 from ultimate2.gui import theme, widgets
 from ultimate2.gui.drawing import mix
 
-from .conftest import click, fire, smooth_key, texts, walk, xy
-
-
-# ---------------------------------------------------------------- ColorPicker
-@pytest.fixture
-def pk(shared_app, scratch):
-    got = []
-    p = widgets.ColorPicker(scratch, 1.0, got.append)
-    p.pack()
-    p.got = got
-    shared_app.update()
-    return p
-
-
-def test_picker_initial_and_set(pk):
-    assert pk.color() == "#ff0000" and pk.hex.get() == "#ff0000"
-    pk.set("#00ff00ff")                          # alpha is ignored, nothing is notified
-    assert pk.color() == "#00ff00" and pk.hex.get() == "#00ff00" and not pk.got
-    assert pk.preview.itemcget(pk.preview_dot, "fill") == "#00ff00"
-
-
-def test_picker_choose_remembers(pk):
-    pk.choose("#123456")
-    assert pk.got == ["#123456"] and pk.recent == ["#123456"]
-    pk.choose("#654321")
-    pk.choose("#123456")                         # duplicates move to the front
-    assert pk.recent == ["#123456", "#654321"]
-    for c in ("#010101", "#020202", "#030303", "#040404", "#050505", "#060606"):
-        pk.choose(c)
-    assert len(pk.recent) == 6
-
-
-def test_picker_wheel(pk):
-    d = pk.d
-    pk._wheel_at(xy(d, d / 2))                   # right edge: hue 0, full saturation
-    assert pk.got[-1] == "#ff0000" and pk.sat == 1.0
-    pk._wheel_at(xy(d / 2, d / 2))               # center: no saturation
-    assert pk.sat == 0 and pk.got[-1] == "#ffffff"
-    pk._wheel_at(xy(10 * d, d / 2))              # far outside: clamped
-    assert pk.sat == 1.0
-    pk.val = 0.0
-    pk._wheel_at(xy(d / 2, 0))                   # picking a hue while black brings the brightness back
-    assert pk.val == 1.0
-    pk.val = .5
-    pk._wheel_at(xy(d / 2, 0))
-    assert pk.val == .5
-
-
-def test_picker_bar(pk):
-    d = pk.d
-    pk._bar_at(xy(0, 0))
-    assert pk.val == 1.0 and pk.got[-1] == "#ff0000"
-    pk._bar_at(xy(0, d))
-    assert pk.val == 0.0 and pk.got[-1] == "#000000"
-    pk._bar_at(xy(0, -50))
-    assert pk.val == 1.0
-    pk._bar_at(xy(0, 5 * d))
-    assert pk.val == 0.0
-    pk._bar_at(xy(0, d / 2))
-    assert pk.val == .5 and len(pk.got) == 5
-
-
-def test_picker_mouse_bindings(shared_app, pk):
-    click(shared_app, pk.wheel)                  # %x/%y are 0: top-left corner of the wheel
-    click(shared_app, pk.wheel, "<B1-Motion>")
-    click(shared_app, pk.bar)
-    click(shared_app, pk.bar, "<B1-Motion>")
-    assert len(pk.got) == 4 and not pk.recent
-    click(shared_app, pk.wheel, "<ButtonRelease-1>")
-    assert pk.recent == [pk.color()]
-    click(shared_app, pk.bar, "<ButtonRelease-1>")
-    assert len(pk.recent) == 1
-
-
-def test_picker_typed(shared_app, pk):
-    entry = next(w for w in walk(pk) if isinstance(w, tk.Entry))
-    pk.hex.set("#00FF00")                        # valid, upper case
-    click(shared_app, entry, "<Return>")
-    assert pk.got == ["#00ff00"] and pk.hex.get() == "#00ff00"
-    pk.hex.set("0000ff")                         # without '#'
-    click(shared_app, entry, "<FocusOut>")
-    assert pk.got[-1] == "#0000ff"
-    pk.hex.set("0000ff")                         # same color: nothing happens
-    pk._typed()
-    assert len(pk.got) == 2
-    for bad in ("#12", "#gggggg", "", "#12345678"):
-        pk.hex.set(bad)
-        pk._typed()
-        assert pk.hex.get() == "#0000ff"
-    assert len(pk.got) == 2
-
-
-def test_picker_presets_and_recents(shared_app, pk):
-    presets = next(w for w in pk.winfo_children() if isinstance(w, tk.Canvas))
-    dots = presets.find_all()
-    assert len(dots) == len(pk.PRESETS)
-    fire(shared_app, presets, dots[4])
-    assert pk.got == [pk.PRESETS[4]] and pk.recent == [pk.PRESETS[4]]
-    for i in (0, 1, 2, 3):
-        fire(shared_app, presets, dots[i])
-    items = pk.recent_row.find_all()
-    assert len(items) == 5                       # second row of recents appears from the 4th color on
-    fire(shared_app, pk.recent_row, items[-1])   # oldest is the last chip
-    assert pk.got[-1] == pk.PRESETS[4] and pk.recent[0] == pk.PRESETS[4]
+from .conftest import click, smooth_key, texts, xy
 
 
 # ---------------------------------------------------------------- Slider / Toggle
@@ -391,3 +286,33 @@ def test_scroll_column_scrolls_only_when_its_content_overflows(shared_app, scrat
     col.view.event_generate("<Leave>")
     assert not shared_app.bind_all("<Button-4>")
     shared_app.withdraw()
+
+
+def test_popup_without_a_grab_or_a_close_action(shared_app, monkeypatch):
+    def no_grab(self):
+        raise tk.TclError("grab failed: window not viewable")
+    monkeypatch.setattr(tk.Toplevel, "grab_set", no_grab)
+    chosen = []
+    p = widgets.Popup(shared_app, 1.0, [("One", None, lambda: chosen.append(1))], 0, 0, 100, theme.BG)
+    assert p.canvas.winfo_reqheight() == 44 and p.winfo_exists()
+    p.choose(0)
+    assert chosen == [1] and not p.winfo_exists()
+
+
+def test_range_slider_with_fixed_labels_and_a_drag_tip(shared_app, scratch):
+    """The official trigger ranges: 0 and 100 under the thumbs whatever they are set to; the dragged value above."""
+    a, b = tk.IntVar(master=shared_app, value=94), tk.IntVar(master=shared_app, value=255)
+    r = widgets.RangeSlider(scratch, a, b, 0, 255, 1.0, labels=("0", "100"), tip=lambda v: str(round(v * 100 / 255)))
+    r.winfo_width = lambda: 240
+    r.draw()
+    assert texts(r) == ["0", "100"]
+    r._at(xy(20 + 200 * 201 / 255, 0))                       # the end thumb, dragged to 79 %
+    assert b.get() == 201 and r.tip.cget("text") == "79" and r.tip.winfo_manager() == "place"
+    r._at(xy(20 + 200 * 230 / 255, 0))                       # still dragging: the same box follows
+    assert r.tip.cget("text") == "90"
+    click(shared_app, r, "<ButtonRelease-1>")
+    assert not r.tip.winfo_manager() and r.grab is None
+    plain = widgets.RangeSlider(scratch, a, b, 0, 255, 1.0)
+    plain._at(xy(30, 0))
+    assert plain.tip is None                                 # no tip asked for: none
+    click(shared_app, plain, "<ButtonRelease-1>")

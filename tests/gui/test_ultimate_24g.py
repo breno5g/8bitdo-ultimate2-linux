@@ -70,7 +70,7 @@ def test_reads_and_adapts_the_window(u24app, mk):
     a.select_slot(1)
     assert (a.v["keys"]["P1"].get(), a.v["keys"]["Star"].get()) == ("RB", "Menu")
     b = mk(BACKUP)                                              # an Ultimate 2 afterwards: its functions come back
-    assert b.model is models.ULTIMATE2 and "LS_Up" in chips(b) and part(b, "P3") is not None
+    assert b.model is models.ULTIMATE2 and "P5" in chips(b) and part(b, "P3") is not None
 
 
 def test_remap_saves_the_whole_record(u24app, u24fake, monkeypatch):

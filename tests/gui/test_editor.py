@@ -1,10 +1,5 @@
-"""editor mixin: config dict <-> widget variables, LED colour targets, resets."""
-import pytest
-
-from ultimate2 import config
-from ultimate2.gui import catalog, theme, widgets
-
-from .conftest import cfg_with, click, pump
+"""editor mixin: config dict <-> widget variables, resets."""
+from .conftest import cfg_with
 
 
 # ---------------------------------------------------------------- load
@@ -43,7 +38,8 @@ def test_load_enabled_custom_values(mk):
     assert v["sticks"]["left_start"].get() == 40
     assert a.colors["dyn_color"] == "#010203" and a.colors["single3"] == "#aabbcc" and v["hot_speed"].get() == 3
     assert a.profile_note.cget("text") == ""
-    assert a.swatches["dyn_color"][0].itemcget(a.swatches["dyn_color"][1], "fill") == "#010203"
+    a.v["theme"].set(2)                                      # Background RGB: the rings show its colour
+    assert a._rings_state[0][0] == "#010203"
 
 
 def test_load_disabled_sections_and_odd_values(mk):
@@ -106,81 +102,6 @@ def test_gather_enabled_slot_keeps_unknown_features_and_gyro_off(mk):
     s = a.doc["slots"][0]
     assert sorted(s["special"]["features"]) == sorted(["0x00000020", "invert_LS_Y", "swap_sticks"])
     assert s["sixaxis"]["flag"] == "disabled" and s["sixaxis"]["mapping_type"] == 0
-
-
-# ---------------------------------------------------------------- LED colors
-def test_color_of_paint_and_missing(app):
-    app.colors["hot_bg"] = "#123456ff"
-    app.paint("hot_bg")
-    cv, item = app.swatches["hot_bg"]
-    assert cv.itemcget(item, "fill") == "#123456" and app._color_of("hot_bg") == "#123456"
-    app.colors["single0"] = "#abcdef"
-    assert app._color_of("single_all") == "#abcdef"
-    app.colors.pop("hot_bg")
-    assert app._color_of("hot_bg") == "#000000"
-    app.paint("hot_bg")
-    assert cv.itemcget(item, "fill") == "#000000"
-
-
-def test_paint_stores_dot_color_on_pills(app):
-    app.colors["dyn_bg"] = "#123456ff"
-    app.paint("dyn_bg")
-    cell, item = app.swatches["dyn_bg"]
-    assert item == "dot" and cell.dot_fill == "#123456" and cell.itemcget("dot", "fill") == "#123456"
-    app.refresh_targets()                                       # set(...) redraws without losing it
-    assert cell.itemcget("dot", "fill") == "#123456"
-    cv, it = app.swatches["single3"]                            # plain canvas swatch: no dot_fill involved
-    app.paint("single3")
-    assert not isinstance(cv, widgets.Pill) and cv.type(it) == "arc"      # LED swatches are arcs, colored by outline
-    app.colors["single3"] = "#abcdef"
-    app.paint("single3")
-    assert cv.itemcget(it, "outline") == "#abcdef"
-
-
-@pytest.mark.parametrize("key,led_theme", [("dyn_color", 2), ("dyn_bg", 2), ("hot_color", 3), ("hot_bg", 3),
-                                           ("single_all", 4), ("single7", 4)])
-def test_pick_color_selects_target_and_theme(app, fake, key, led_theme):
-    app.colors["dyn_bg"] = "#102030"
-    app.pick_color(key)
-    pump(app)
-    assert app.color_target == key and app.v["theme"].get() == led_theme and fake.theme == led_theme
-    assert app.picker.color() == app._color_of(key)
-    label = next((l for k, l, _ in catalog.LED_TARGETS if k == key), "LED 8 (personalizado)")
-    assert app.target_title.cget("text") == f"Editando: {label}"
-    for k, cell in app.target_labels.items():       # only the selected target is highlighted
-        assert (cell.fill == theme.LINE) == (k == key) and (cell.fg == theme.ACCENT) == (k == key)
-
-
-def test_pick_color_target_cells_click(app):
-    cell = app.target_labels["dyn_bg"]
-    assert isinstance(cell, widgets.Pill) and app.swatches["dyn_bg"] == (cell, "dot")
-    click(app, cell)
-    pump(app)
-    assert app.color_target == "dyn_bg" and app.v["theme"].get() == 2
-    click(app, app.target_labels["hot_color"])
-    assert app.color_target == "hot_color"
-
-
-def test_on_pick_single_target_and_all(eapp, fast):
-    eapp.pick_color("hot_bg")
-    eapp.on_pick("#112233")
-    assert eapp.colors["hot_bg"] == "#112233" and eapp.colors["hot_color"] != "#112233"
-    assert eapp.swatches["hot_bg"][0].itemcget(eapp.swatches["hot_bg"][1], "fill") == "#112233"
-    eapp.pick_color("single_all")
-    eapp.on_pick("#445566")
-    assert all(eapp.colors[f"single{i}"] == "#445566" for i in range(24))
-    cv, item = eapp.swatches["single_all"]
-    assert cv.itemcget(item, "fill") == "#445566"
-    pump(eapp, lambda: "Salvo" in eapp.status.cget("text") and not eapp.busy)
-
-
-def test_color_picker_to_controller(eapp, fake, fast):
-    eapp.pick_color("single3")
-    pump(eapp)
-    eapp.picker.choose("#ff0000")
-    pump(eapp, lambda: "Salvo" in eapp.status.cget("text") and not eapp.busy)
-    doc = config.decode(bytes(fake.cfg))
-    assert doc["slots"][0]["led_single"]["colors"][3].startswith("#ff0000")
 
 
 # ---------------------------------------------------------------- resets

@@ -118,17 +118,27 @@ class Overlays:
             c.itemconfigure(it["label"], text=str(round(m * 100)))
 
     # ------------------------------------------------------------ triggers
-    def arcs_image(self, r, side):
-        """One trigger arc (a quarter circle of radius ``r`` px, rising to the outside), antialiased; the picture's
-        centre is the circle's."""
+    def arcs_image(self, r, side, start=0.0, end=1.0):
+        """One trigger arc (a quarter circle of radius ``r`` px, rising to the outside from rest to full press),
+        antialiased; the picture's centre is the circle's. Outside the trigger's range (``start``-``end`` of its
+        travel, 0-1) it is dark, like the official arcs."""
         w = ARC_WIDTH * self.s
         size = 2 * (r + w)
+        # Pillow's angles run clockwise from 3 o'clock: LT rests at 360 and rises to 270, RT from 180 to 270
+        angle = (lambda p: 360 - 90 * p) if side == 1 else (lambda p: 180 + 90 * p)
 
         def paint(d, k):                            # Pillow strokes inside the box: centre the stroke on r
             box = (w / 2 * k, w / 2 * k, (size - w / 2) * k, (size - w / 2) * k)
-            d.arc(box, 270 if side == 1 else 180, 360 if side == 1 else 270, fill=(128, 213, 255, 255),
-                  width=round(w * k))
-        return smooth_image(self, ("arc", r, side), size, size, paint)
+            d.arc(box, 270 if side == 1 else 180, 360 if side == 1 else 270, fill=theme.ARC_OFF, width=round(w * k))
+            if end > start:
+                a, b = sorted((angle(start), angle(end)))
+                d.arc(box, a, b, fill=(128, 213, 255, 255), width=round(w * k))
+        return smooth_image(self, ("arc", r, side, start, end), size, size, paint)
+
+    def trigger_range(self, name):
+        """``(start, end)`` of trigger ``name``'s range, 0-1 of its travel (the Triggers page's thumbs)."""
+        t, side = self.v["triggers"], "left" if name == "LT" else "right"
+        return t[f"{side}_start"].get() / 255, t[f"{side}_end"].get() / 255
 
     def trigger_overlay(self, c, photo):
         """The arcs over the top view, then the cursors at rest."""
@@ -138,22 +148,28 @@ class Overlays:
         items = self.overlay_items[c] = {}
         for name, (fx, fy, fr, side) in ARCS.items():
             cx, cy, r = x0 + fx * w, y0 + fy * h, fr * w
-            c.create_image(cx, cy, image=self.arcs_image(r, side), tags="overlay")      # a render: Pillow is there
+            arc = c.create_image(cx, cy, image=self.arcs_image(r, side), tags="overlay")   # a render: Pillow is there
             label = c.create_text(cx, cy, text="", anchor="w", fill=ACCENT, font=theme.px(20, "bold"), tags="overlay")
-            items[name] = dict(centre=(cx, cy), r=r, side=side, label=label,
+            items[name] = dict(centre=(cx, cy), r=r, side=side, label=label, arc=arc, range=(0.0, 1.0),
                                cursor=self.cursor(c, cx + side * r, cy, "overlay", size=27))
         self.trigger_live(c)
 
     def trigger_live(self, c):
-        """Each cursor slides along its arc with the trigger pressure, its percentage beside it (towards the
-        middle; the text starts 45 px right of LT's cursor and 66.5 px left of RT's)."""
+        """Each cursor slides along its arc with the trigger's travel; beside it (towards the middle; the text
+        starts 45 px right of LT's cursor and 66.5 px left of RT's) the value the controller sends, the travel
+        mapped through the trigger's range like the official app. The arc shows that range."""
         for name, it in self.overlay_items[c].items():
             p = self.trigger_level(name)
             (cx, cy), r, side = it["centre"], it["r"], it["side"]
+            start, end = self.trigger_range(name)
+            if (start, end) != it["range"]:
+                it["range"] = start, end
+                c.itemconfigure(it["arc"], image=self.arcs_image(r, side, start, end))
             a = math.radians(90 * p if side == 1 else 180 - 90 * p)
             px, py = cx + r * math.cos(a), cy - r * math.sin(a)
             self.place(c, it["cursor"], px, py)
-            pct = int(p * 100)                              # whole percent, rounded down like the official app
+            out = min(1.0, max(0.0, (p - start) / (end - start))) if end > start else float(p >= end)
+            pct = int(out * 100)                            # whole percent, rounded down like the official app
             c.coords(it["label"], px + (45 if side == 1 else -66.5) * self.s, py - 4 * self.s)
             c.itemconfigure(it["label"], text=str(pct) if pct else "")
 
@@ -177,6 +193,9 @@ class Overlays:
         """Rings pulse while the trigger on their side is held (the official app's vibration test)."""
         zoom = self.ctrl_spec[c][2]
         frame = 1 + int(now * RING_FPS) % 5
+        # each motor at the page's strength (the same level / 5 the profile stores), while its trigger is held
+        self.rumble(self.v["rumble_l"].get() / 5 if self.trigger_level("LT") > .05 else 0,
+                    self.v["rumble_r"].get() / 5 if self.trigger_level("RT") > .05 else 0)
         for name, item in self.overlay_items[c].items():
             held = self.trigger_level(name) > .05
             c.itemconfigure(item, state="normal" if held else "hidden")

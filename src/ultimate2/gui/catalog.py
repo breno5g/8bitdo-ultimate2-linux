@@ -1,9 +1,9 @@
 """Vocabulary of the interface: sections, remap targets, gyro keys, LED colour targets, display names."""
 from .. import config
 
-# tabs of the settings, in the official app's order (it also has Macros, not supported here)
-SECTIONS = [("Mapeamento", "buttons"), ("Analógicos", "sticks"), ("Gatilhos", "triggers"), ("Vibração", "rumble"),
-            ("RGB", "leds"), ("Movimento", "gyro")]
+# tabs of the settings, in the official app's order
+SECTIONS = [("Mapeamento", "buttons"), ("Macros", "macros"), ("Analógicos", "sticks"), ("Gatilhos", "triggers"),
+            ("Vibração", "rumble"), ("RGB", "leds"), ("Movimento", "gyro")]
 
 # functions a button can be remapped to, in display order
 KEY_NAMES = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "L3", "R3", "Select", "Start", "Home", "Menu", "Screenshot",
@@ -18,10 +18,6 @@ DISPLAY = {"P1": "PR", "P2": "PL", "P3": "L4", "P4": "R4"}
 
 # gyro activation buttons (same codes as the remap table)
 GYRO_KEYS = {"LT": 0x4000, "RT": 0x8000, "LB": 0x400, "RB": 0x800, "L3": 0x2, "R3": 0x4}
-
-# what the colour picker can edit: key, label, LED theme that shows it
-LED_TARGETS = [("dyn_color", "Dinâmico · cor", 2), ("dyn_bg", "Dinâmico · fundo", 2),
-               ("hot_color", "Roda · cor", 3), ("hot_bg", "Roda · fundo", 3), ("single_all", "Personalizado · todos", 4)]
 
 
 
@@ -43,7 +39,8 @@ def picker_order(names):
 
 def sections(model):
     """The pages ``model`` (:mod:`ultimate2.models`) has: no gyro or LED page where it lacks them."""
-    return [x for x in SECTIONS if (model.gyro or x[1] != "gyro") and (model.leds or x[1] != "leds")]
+    return [x for x in SECTIONS if (model.gyro or x[1] != "gyro") and (model.leds or x[1] != "leds")
+            and (model.macro_steps or x[1] != "macros")]
 
 
 # names printed on each controller where they differ from the internal ones (the Ultimate Bluetooth prints P1/P2)
@@ -56,4 +53,9 @@ LIVE_BITS = {"ultimate_bt": {0x2000: "A", 0x1000: "B", 0x10: "X", 0x20: "Y", 0x4
            0x8: "Select", 0x1: "Start", 0x20000: "Home", 0x10000: "Star", 0x2: "L3", 0x4: "R3",
            0x200: "Up", 0x100: "Down", 0x80: "Left", 0x40: "Right", 0x4000000: "P1", 0x2000000: "P2"}}
 
-PICKER_ORDER = {key: picker_order(names) for key, names in KEY_NAMES_FOR.items()}
+# functions a controller's record can hold that its firmware ignores: still read, never offered. The Ultimate 2 does
+# nothing with stick directions (a back paddle and Y mapped to LS_Left sent no input; tested on hardware, 2026-12-06)
+NOT_OFFERED = {"ultimate2": {f"{s}_{d}" for s in ("LS", "RS") for d in ("Up", "Down", "Left", "Right")}}
+
+PICKER_ORDER = {key: picker_order([n for n in names if n not in NOT_OFFERED.get(key, ())])
+                for key, names in KEY_NAMES_FOR.items()}

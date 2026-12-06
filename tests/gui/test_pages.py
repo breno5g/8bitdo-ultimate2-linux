@@ -231,9 +231,10 @@ def test_picker_shows_the_other_functions_on_request(eapp):
     click(eapp, eapp.more_link)
     assert eapp.picker_all and set(catalog.OFFICIAL_ORDER) < set(eapp.picker_shown)
     assert eapp.more_link.cget("text") == "Menos funções"
-    click(eapp, picker_cell(eapp, "LS↑"))
+    assert "LS_Up" not in eapp.picker_shown              # the Ultimate 2 ignores stick directions: not offered
+    click(eapp, picker_cell(eapp, "Auto"))
     eapp.open_picker("A")                                # its function is one of the others: they show at once
-    assert eapp.picker_all and eapp.v["keys"]["A"].get() == "LS_Up"
+    assert eapp.picker_all and eapp.v["keys"]["A"].get() == "TurboAuto"
     eapp.v["keys"]["A"].set("A")
     eapp.open_picker("A")
     assert not eapp.picker_all
@@ -286,17 +287,6 @@ def test_rumble_and_gyro_extras(eapp):
     assert eapp.gyro_more.winfo_manager() == "pack"
     eapp.v["gyro_type"].set(0)
     assert eapp.gyro_more.winfo_manager() == ""
-
-
-def underlined(t):
-    return any(t.type(i) == "line" and t.itemcget(i, "fill") == theme.ACCENT for i in t.find_all())
-
-
-def test_led_theme_tabs(eapp):
-    tab, _name = eapp.theme_tabs[3]
-    click(eapp, tab)
-    assert eapp.v["theme"].get() == 3
-    assert underlined(tab) and not underlined(eapp.theme_tabs[2][0])
 
 
 # ---------------------------------------------------------------- profiles
@@ -454,6 +444,8 @@ BT_TEXT = ("Controle conectado pelo Bluetooth, que não permite ler nem gravar a
 @pytest.mark.parametrize("page", ["home", "profiles", "firmware", "picker", "buttons", "leds"])
 def test_notices_float_clear_of_the_controls(app, page, act, extra):
     """The notices cover none of the open page's controls (gear, back link, tabs) and push nothing down."""
+    if page == "leds" and extra == ("conflict",):
+        pytest.skip("the X/D conflict is an Ultimate 2.4G notice, and it has no RGB tab")
     app.deiconify()                                         # geometry is only computed for a mapped window
     app.show(page)
     app.btinfo_text.configure(text=BT_TEXT)

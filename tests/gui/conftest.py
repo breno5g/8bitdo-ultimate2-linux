@@ -231,7 +231,7 @@ def mk(shared_app, fake):
         if cfg is not None:
             fake.cfg[:] = cfg
             fake.pending[:] = cfg
-        a.doc, a.base, a.sel_btn, a.color_target = None, None, "A", "hot_color"
+        a.doc, a.base, a.sel_btn = None, None, "A"
         a.active_slot, a.theme_dev, a._remapped = None, None, set()
         a.pad_down.clear(), a.pad_axes.clear(), a.press_t.clear()
         a.show("home")

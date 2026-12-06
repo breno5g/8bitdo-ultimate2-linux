@@ -26,10 +26,11 @@ def rounded(c, x1, y1, x2, y2, r, **kw):
     return c.create_polygon(pts, **kw)
 
 
-def smooth_image(master, key, w, h, paint, k=4):
+def smooth_image(master, key, w, h, paint, k=4, box=False):
     """Antialiased RGBA picture of ``w`` x ``h`` pixels (Tk canvases draw jagged shapes), cached on the Tk root by
-    ``key``: ``paint(draw, k)`` draws on a Pillow ``ImageDraw`` ``k`` times larger. None without Pillow."""
-    cache = master._root().__dict__.setdefault("_smooth", {})
+    ``key`` (None: not cached): ``paint(draw, k)`` draws on a Pillow ``ImageDraw`` ``k`` times larger. ``box``: plain
+    averaging, no sharpening ring around tiny shapes. None without Pillow."""
+    cache = {} if key is None else master._root().__dict__.setdefault("_smooth", {})
     if key not in cache:
         try:
             from PIL import Image, ImageDraw, ImageTk
@@ -37,7 +38,8 @@ def smooth_image(master, key, w, h, paint, k=4):
             return None
         im = Image.new("RGBA", (max(1, round(w * k)), max(1, round(h * k))), (0, 0, 0, 0))
         paint(ImageDraw.Draw(im), k)
-        cache[key] = ImageTk.PhotoImage(im.resize((max(1, round(w)), max(1, round(h))), Image.LANCZOS), master=master)
+        cache[key] = ImageTk.PhotoImage(im.resize((max(1, round(w)), max(1, round(h))),
+                                                  Image.BOX if box else Image.LANCZOS), master=master)
     return cache[key]
 
 

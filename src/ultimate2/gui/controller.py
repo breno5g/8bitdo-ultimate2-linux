@@ -6,7 +6,7 @@ from . import theme
 from .catalog import DISPLAY, GLYPHS
 from .drawing import (gradient_fill, led_frame, mix, rounded, rr_points, set_color, smooth_image, smooth_outline,
                       stadium)
-from .geometry import (BEHIND, BODY, DECOR, DECOR_SQUARE, DETAILS, DPAD_ARM,
+from .geometry import (BACK_ROOM, BEHIND, BODY, DECOR, DECOR_SQUARE, DETAILS, DPAD_ARM,
                        DPAD_CENTER, DPAD_CROSS, DPAD_HALF, HEART, HEART_PX, HEIGHT, OFFICIAL_LEADERS, ROLES, STICK_WELLS,
                        WIDTH, anchor, drawing, inside)
 from .theme import ACCENT, BG, BODY_FILL, FG, SEL_FILL, SKINS
@@ -21,8 +21,8 @@ LEADER_DY = {"front": 1.5, "back": -1}               # px, the official leaders 
 
 class ControllerView:
     """Needs from the App: ``s``, ``skin``, ``model``, ``pictures``, ``ctrl``, ``ctrl_spec``, ``led_items``,
-    ``led_glow``, ``_imgs``, ``_photos``, ``swatches``, ``pad_down``, ``pad_axes``, ``press_t``, ``sel_btn``,
-    ``_remapped``, ``colors``, ``v`` and the ``select_button``/``show``/``pick_color``/``paint`` methods."""
+    ``led_glow``, ``_imgs``, ``_photos``, ``pad_down``, ``pad_axes``, ``press_t``, ``sel_btn``, ``_remapped``,
+    ``colors``, ``v`` and the ``select_button``/``show``/``bind_led``/``paint_rings`` methods."""
 
     # ------------------------------------------------------------ drawing
     def draw_controller(self, c, mode, ox=0, picture=None, zoom=1.0):
@@ -30,27 +30,31 @@ class ControllerView:
         (:mod:`ultimate2.gui.official`), else the vector drawing.
 
         mode: ``"home"`` (click opens the Buttons page), ``"map"`` (click selects a button; adds the callouts),
-        ``"leds"`` (LEDs are clickable colour targets) or ``"view"`` (live preview only). ``ox`` shifts the drawing
+        ``"macro"`` / ``"macroback"`` (the Macros tab: the callouts, a click picks the button a macro goes to),
+        ``"leds"`` (the LEDs are picked with a click: :mod:`ultimate2.gui.rgb_page`) or ``"view"`` (live preview only). ``ox`` shifts the drawing
         right and ``zoom`` scales it (logical units of :mod:`ultimate2.gui.geometry`).
         """
         self.ctrl_spec[c] = (ox, picture, zoom)
         self.overlay_items.pop(c, None)                     # a redraw drops the old overlay
         photo = self.photo(picture, zoom)
-        if mode == "back":                                  # Buttons page, back view: official back render only
+        if mode in ("back", "macroback"):                   # back views: official back render only
             parts = {}
             self.led_items.append((c, []))
             self.led_glow[c] = []
             if photo:
                 c.create_image(ox * self.s * zoom + photo["dx"], photo["dy"], image=photo["img"], anchor="nw",
                                tags="photo")
-                self.labels(c, zoom, self.official_routes(c, photo, "back"))
+                self.labels(c, zoom, self.official_routes(c, photo, "back"), macro=mode == "macroback")
         elif photo is None:
             parts = self._draw_vector(c, mode, ox, zoom)
         else:
             parts = self._draw_photo(c, mode, ox, zoom, picture, photo)
-        if mode == "map":
-            self.labels(c, zoom, self.official_routes(c, photo, "front") if photo else self.drawn_routes(c, zoom))
+        if mode in ("map", "macro"):
+            self.labels(c, zoom, self.official_routes(c, photo, "front") if photo else self.drawn_routes(c, zoom),
+                        macro=mode == "macro")
         self.ctrl[c] = (parts, mode)
+        if mode == "macroback":
+            c.move("all", 0, BACK_ROOM * self.s)
         if picture == "sticks":
             self.stick_overlay(c)
         elif picture == "triggers" and photo:
@@ -136,9 +140,7 @@ class ControllerView:
                 for i in range(12):
                     item = c.create_arc(P(x - r, y - r, x + r, y + r), start=90 - 30 * i - 13.75, extent=27.5,
                                         style="arc", outline=SKINS[self.skin]["led_off"], width=11 * s)   # official size
-                    key = f"single{ring * 12 + i}"
-                    c.tag_bind(item, "<Button-1>", lambda e, k=key: self.pick_color(k))
-                    self.swatches[key] = (c, item)
+                    self.bind_led(c, item, ring * 12 + i)
                     leds.append(item)
         self.led_items.append((c, leds))
         parts = {}
@@ -164,9 +166,9 @@ class ControllerView:
             badge = c.create_oval(bx - 3 * s, by - 3 * s, bx + 3 * s, by + 3 * s, fill=ACCENT, outline=BG, state="hidden")
             parts[name] = dict(body=part, text=None, icon=[], glow=glow, badge=badge, extra=[], box=box, shape=shape,
                                off=(0.0, 0.0), st=None, glowing=False, base=base, pts=pts, photo=True)
-            if mode in ("map", "home"):
+            if mode in ("map", "home", "macro"):
                 c.tag_bind(tag, "<Button-1>", lambda e, n=name: self.part_clicked(n, mode))
-        if mode in ("map", "home"):
+        if mode in ("map", "home", "macro"):
             c.tag_bind("photo", "<Button-1>", lambda e: self.photo_clicked(c, e.x, e.y))
         for item in leds:
             c.tag_raise(item)
@@ -186,6 +188,8 @@ class ControllerView:
     def part_clicked(self, name, mode):
         """A part of a home or Buttons page drawing was clicked: the home page opens the Buttons page, the Buttons
         page the function picker of that button."""
+        if mode == "macro":
+            return self.macro_key_clicked(name)
         if mode == "home" and self.preview_only:
             return
         self.flash(name)
@@ -306,9 +310,7 @@ class ControllerView:
                 item = c.create_arc(P(x - r, y - r, x + r, y + r), start=90 - 30 * i - 15.5, extent=31, style="arc",
                                     outline=sk["led_off"], width=(6 if mode == "leds" else 4.5) * s)
                 if mode == "leds":
-                    key = f"single{ring * 12 + i}"
-                    c.tag_bind(item, "<Button-1>", lambda e, k=key: self.pick_color(k))
-                    self.swatches[key] = (c, item)
+                    self.bind_led(c, item, ring * 12 + i)
                 leds.append(item)
         self.led_items.append((c, leds))
         self.led_glow[c] = glow
@@ -373,11 +375,12 @@ class ControllerView:
                 routes[b] = ((x, y), [(edge, y), (bend, y), (tx, ty)])
         return routes
 
-    def labels(self, c, zoom, routes):
+    def labels(self, c, zoom, routes, macro=False):
         """Mapping page: the current function of each button beside the picture, with its leader to the button, like
         the official app. ``routes``: button -> (label centre, leader points), canvas coordinates. Clicking a label
-        opens the function picker of its button."""
+        opens the function picker of its button; on the Macros tab (``macro``) it picks the button for a macro."""
         s = self.s * zoom
+        store = self.macro_label_items if macro else self.label_items
         for b, ((x, y), points) in routes.items():
             tag = f"co:{b}"
             line = c.create_line(*[v for p in points for v in p], fill=theme.LEADER, width=max(1, round(2 * self.s)),
@@ -386,29 +389,60 @@ class ControllerView:
                                      tags=(tag, "callout"))
             text = c.create_text(x, y, text="", fill=theme.GLYPH, font=theme.font(13, "bold"), tags=(tag, "callout"))
             icon = c.create_image(x, y, state="hidden", tags=(tag, "callout"))
-            c.tag_bind(tag, "<Button-1>", lambda e, b=b: (self.flash(b), self.open_picker(b)))
-            c.tag_bind(tag, "<Enter>", lambda e, b=b: self.hover_label(b, True))
-            c.tag_bind(tag, "<Leave>", lambda e, b=b: self.hover_label(b, False))
-            self.label_items[b] = dict(canvas=c, text=text, icon=icon, line=line, box=box, hover=False, size=37 * zoom)
+            r = 20 * self.s                                     # the official 40 px frame, whatever the zoom
+            # disabled: Tk counts a shape with no fill and no outline as solid, so it would eat the label's clicks
+            sel = c.create_rectangle(x - r, y - r, x + r - 1, y + r - 1, outline="", state="disabled",
+                                     width=max(1, round(self.s)), tags="callout")
+            if macro:
+                c.tag_bind(tag, "<Button-1>", lambda e, b=b: self.macro_key_clicked(b))
+            else:
+                c.tag_bind(tag, "<Button-1>", lambda e, b=b: (self.flash(b), self.open_picker(b)))
+            c.tag_bind(tag, "<Enter>", lambda e, b=b, st=store: self.hover_label(b, True, st))
+            c.tag_bind(tag, "<Leave>", lambda e, b=b, st=store: self.hover_label(b, False, st))
+            store[b] = dict(canvas=c, text=text, icon=icon, line=line, box=box, sel=sel, hover=False, size=37 * zoom)
         if c.find_withtag("photo"):
             c.tag_raise("callout", "photo")          # leaders over the render, under the parts
 
-    def hover_label(self, b, on):
-        self.label_items[b]["hover"] = on
+    def hover_label(self, b, on, store=None):
+        """A label under the pointer: brighter (its white glyph) and the hand cursor."""
+        it = (self.label_items if store is None else store)[b]
+        it["hover"] = on
+        it["canvas"].configure(cursor="hand2" if on else "")
         self.paint_labels()
 
     def paint_labels(self):
         """The official glyph of each button's function (white while hovered), or its name when the official app
-        has no glyph for it. Like the official app, pressing a button changes nothing here."""
-        for b, it in self.label_items.items():
-            fn, c = self.v["keys"][b].get(), it["canvas"]
-            img = self.glyph_image(fn, "enter" if it["hover"] else "normal", it["size"])
-            if img is not None:
-                c.itemconfigure(it["icon"], image=img, state="normal")
-                c.itemconfigure(it["text"], text="")
-            else:
-                c.itemconfigure(it["icon"], state="hidden")
-                c.itemconfigure(it["text"], text=self.glyph(fn), fill=FG if it["hover"] else theme.GLYPH)
+        has no glyph for it; on both tabs a button that plays a macro shows M1, M2... in the accent colour, and the
+        Macros tab frames the button it is configuring. Like the official app, pressing a button changes nothing."""
+        used, numbers = self.macro_used()
+        for macro, store in ((False, self.label_items), (True, self.macro_label_items)):
+            for b, it in store.items():
+                c = it["canvas"]
+                c.itemconfigure(it["sel"], outline=FG if macro and b == self.macro_key else "")
+                x0, y0, x1, y1 = c.coords(it["box"])
+                x, y = (x0 + x1) / 2, (y0 + y1) / 2
+                if b in used:                               # M1 sits a little lower than a glyph, like the official
+                    c.itemconfigure(it["icon"], state="hidden")
+                    c.itemconfigure(it["text"], text=f"M{numbers[used[b][1]]}", fill=ACCENT,
+                                      font=theme.px(25, family=theme.NARROW))
+                    c.coords(it["text"], x + self.s, y + 3.5 * self.s)
+                    c.itemconfigure(it["line"], fill=ACCENT)
+                    continue
+                c.itemconfigure(it["line"], fill=theme.LEADER)
+                c.itemconfigure(it["text"], font=theme.font(13, "bold"))
+                c.coords(it["text"], x, y)
+                self.paint_label(b, it, macro and b == self.macro_key)
+
+    def paint_label(self, b, it, chosen=False):
+        """Label ``b``: its function's official glyph (white while hovered or ``chosen``), else its short name."""
+        fn, c = self.v["keys"][b].get(), it["canvas"]
+        img = self.glyph_image(fn, "enter" if chosen or it["hover"] else "normal", it["size"])
+        if img is not None:
+            c.itemconfigure(it["icon"], image=img, state="normal")
+            c.itemconfigure(it["text"], text="")
+        else:
+            c.itemconfigure(it["icon"], state="hidden")
+            c.itemconfigure(it["text"], text=self.glyph(fn), fill=FG if it["hover"] or chosen else theme.GLYPH)
 
     def disk(self, r, rim=False):
         """Translucent, antialiased disk of radius ``r`` pixels; ``rim`` adds the official app's white edge (Pillow is
@@ -424,7 +458,7 @@ class ControllerView:
     def apply_skin(self, name):
         """Redraw every controller drawing with another skin (chosen from the controller's edition)."""
         self.skin = name
-        self.label_items = {}
+        self.label_items, self.macro_label_items = {}, {}
         for c, (parts, mode) in list(self.ctrl.items()):
             c.delete("all")
             self.led_items = [x for x in self.led_items if x[0] is not c]
@@ -433,9 +467,7 @@ class ControllerView:
                 self.map_items = new
             elif mode == "home":
                 self.home_items = new
-        if self.colors:
-            for k in self.swatches:
-                self.paint(k)
+        self.paint_rings()
         self.refresh_mapping()
 
     def icon(self, c, kind, x, y, color=FG):
@@ -522,7 +554,7 @@ class ControllerView:
                 st = ("" if photo else ACCENT, ACCENT, BG)
             elif level and level > .02:
                 st = ("" if photo else mix(p["base"][0], ACCENT, level), ACCENT, p["base"][2])
-            elif mode == "map" and name == self.sel_btn and not photo:    # renders: the picker shows it
+            elif (mode == "map" and name == self.sel_btn or mode == "macro" and name == self.macro_key) and not photo:
                 st = (SEL_FILL, ACCENT, ACCENT)
             else:
                 st = p["base"]
@@ -580,6 +612,8 @@ class ControllerView:
     def animate(self):
         """Live LED preview, button presses and stick motion on the drawing of the visible page."""
         now = time.time()
+        if self.page != "rumble":                           # the vibration test ends with its page
+            self.rumble(False, False)
         c = self.page_canvas.get(self.page)                 # Profiles, Firmware and the picker have none
         if c is None:
             self.after(theme.FRAME_MS, self.animate)
@@ -592,7 +626,7 @@ class ControllerView:
             self.trigger_live(c)
         elif self.page == "rumble":
             self.vibration_live(c, now)
-        if self.colors:
+        if self.colors and self.page != "leds":            # the RGB tab's rings show what is picked
             frame = led_frame(self.v["theme"].get(), self.colors, self.v["hot_speed"].get(), now)
             halo = mix(SKINS[self.skin]["body"][1], "#000000", .35)
             for item, color in zip(next(l for cv, l in self.led_items if cv is c), frame):

@@ -2,11 +2,8 @@
 import copy
 
 from .. import config
-from .catalog import GYRO_KEYS, KEY_NAMES_FOR, LED_TARGETS
-from .drawing import set_color
+from .catalog import GYRO_KEYS, KEY_NAMES_FOR
 from .i18n import _
-from .theme import ACCENT, FG, LINE, TILE_HI
-from .widgets import Pill
 
 
 class Editor:
@@ -50,7 +47,7 @@ class Editor:
             v[f"rumble_{side[0]}"].set(round((x if x is not None else 1.0) * 5))
         if "sixaxis" not in s:
             self.colors = {}
-            self.refresh_targets()
+            self.paint_rgb()
             self.select_button(self.sel_btn)
             return
         g = s["sixaxis"]
@@ -65,10 +62,7 @@ class Editor:
                        "hot_color": led("led_hotwheel", "color"), "hot_bg": led("led_hotwheel", "bg_color")}
         self.colors.update({f"single{i}": c for i, c in enumerate(led("led_single", "colors"))})
         v["hot_speed"].set(min(max(led("led_hotwheel", "speed"), 1), 15))
-        for k in self.swatches:
-            self.paint(k)
-        self.picker.set(self._color_of(self.color_target))
-        self.refresh_targets()
+        self.paint_rgb()
         self.select_button(self.sel_btn)
 
     def gather(self):
@@ -103,40 +97,6 @@ class Editor:
         s["led_hotwheel"] = dict(flag=on, color=c["hot_color"], bg_color=c["hot_bg"], speed=v["hot_speed"].get())
         s["led_single"] = dict(flag=on, colors=[c[f"single{i}"] for i in range(24)])
         self.doc["slots"][n] = s
-
-    # ------------------------------------------------------------ LED colours
-    def _color_of(self, key):
-        return self.colors.get("single0" if key == "single_all" else key, "#000000")[:7]
-
-    def paint(self, key):
-        canvas, item = self.swatches[key]
-        set_color(canvas, item, self._color_of(key))
-        if isinstance(canvas, Pill):
-            canvas.dot_fill = self._color_of(key)
-
-    def pick_color(self, key):
-        """Choose what the colour picker edits; switch the controller to the LED theme that shows it."""
-        self.color_target = key
-        led_theme = 4 if key.startswith("single") else next(t for k, _l, t in LED_TARGETS if k == key)
-        self.v["theme"].set(led_theme)
-        self.picker.set(self._color_of(key))
-        self.refresh_targets()
-
-    def refresh_targets(self):
-        key = self.color_target
-        for k, cell in self.target_labels.items():
-            on = k == key
-            cell.set(fill=LINE if on else TILE_HI, fg=ACCENT if on else FG)
-        label = next((_(l) for k, l, _t in LED_TARGETS if k == key), None) or _("LED {} (personalizado)").format(int(key[6:]) + 1)
-        self.target_title.configure(text=_("Editando: {}").format(label))
-
-    def on_pick(self, color):
-        keys = [f"single{i}" for i in range(24)] if self.color_target == "single_all" else [self.color_target]
-        for k in keys:
-            self.colors[k] = color
-            self.paint(k)
-        self.paint("single_all")
-        self.changed()
 
     # ------------------------------------------------------------ resets
     def reset_slot(self):

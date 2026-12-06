@@ -70,7 +70,7 @@ def test_render_is_placed_under_the_traced_outline(papp):
     assert photo["dx"] == pytest.approx(-1 * geometry.WIDTH * s / 95) and photo["ax"] == photo["dx"]
     assert photo["dy"] == pytest.approx(18 * s - 4 * geometry.WIDTH * s / 95)
     top = papp.photo("triggers", 1.0)                                    # other views: fitted, the top view low
-    assert top["img"].width() <= geometry.WIDTH * papp.s + 1 and top["dx"] >= 0
+    assert top["img"].width() <= geometry.WIDTH * papp.s + 1 and top["dx"] >= -1e-9     # float rounding at any scale
     assert top["dy"] + top["img"].height() == pytest.approx((geometry.HEIGHT - 16) * papp.s, abs=1)
     assert top["ay"] == pytest.approx(top["dy"] - 4 * top["f"])         # crop of the transparent margin
     back = papp.photo("back", 1.0)

@@ -156,8 +156,11 @@ The layout and the flow follow the official app: home → **Profiles** → the s
   - **Mapping**: the current function of every button beside it (front and back views); click one, or the button
     itself, and pick its new function.
   - **Sticks / Triggers**: a two-thumb range each (dead zone and end), plus the invert and swap switches.
-  - **RGB**: pick the active theme, then click what to colour (theme colours, all custom LEDs, or a single LED on
-    the controller) and use the colour wheel.
+  - **RGB**: like the official tab. **Default** lists the effects (Off, Tracing RGB, Background RGB) and edits the
+    effect's colour and background colour; **Custom** gives each LED its own colour: click an LED on the rings (Ctrl
+    adds more, "Sync left/right RGB" takes the matching LED of the other ring) and pick the colour with the presets,
+    the wheel, the hex / R / G / B fields or the Dark-Light bar. Dragging previews the colour on the rings; the
+    controller gets it when you let go.
 - **Firmware**: the firmware version and the device. Firmware updates are left to the official app.
 - The **gear** opens the settings: **interface language** (English or Brazilian Portuguese; the first run follows
   the system language, a new choice restarts the window) and the drawing's colour.
@@ -221,7 +224,7 @@ controller everything reads `0xffffffff` (erased flash). `u2ctl new-slot` fills 
 | `gamepad_mode` | 0 Switch, 1 Android, 3 Windows/XInput |
 | `slots[n].flag` | `"enabled"` turns the slot into a custom profile |
 | `name` | up to 16 characters |
-| `mapping.<button>` | function of a physical button: `A B X Y LB RB LT RT L3 R3 Select Start Home Menu Screenshot Up Down Left Right P1..P5 TurboSingle TurboAuto LS_Up.. RS_Right None` (`P1` = PR and `P2` = PL, the back buttons; `P3` = L4 and `P4` = R4, the small shoulder buttons) |
+| `mapping.<button>` | function of a physical button: `A B X Y LB RB LT RT L3 R3 Select Start Home Menu Screenshot Up Down Left Right P1..P5 TurboSingle TurboAuto LS_Up.. RS_Right None` (`P1` = PR and `P2` = PL, the back buttons; `P3` = L4 and `P4` = R4, the small shoulder buttons; the Ultimate 2's firmware ignores the stick directions) |
 | `sticks.left_start / left_end` (`right_*`) | inner dead zone / outer range, 0–128 |
 | `triggers.left_start / left_end` (`right_*`) | LT/RT activation / full-press point, 0–255 |
 | `special.features` | `invert_LS_X invert_LS_Y invert_RS_X invert_RS_Y swap_sticks swap_triggers swap_LS_dpad trigger_rumble` |

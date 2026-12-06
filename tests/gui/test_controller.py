@@ -13,11 +13,12 @@ from .conftest import fire, leds_canvas, pump, px
 # ---------------------------------------------------------------- drawing
 def test_every_page_has_a_drawing(app):
     assert set(app.page_canvas) == {"home"} | {k for _t, k in catalog.SECTIONS} - {"gyro"}      # Motion: a panel only
-    assert set(app.ctrl) == set(app.page_canvas.values()) | {app.map_back}
+    assert set(app.ctrl) == set(app.page_canvas.values()) | {app.map_back, app.macro_back}
     modes = {page: app.ctrl[c][1] for page, c in app.page_canvas.items()}
-    assert modes == {"home": "home", "buttons": "map", "leds": "leds", "sticks": "view", "triggers": "view",
-                     "rumble": "view"}
+    assert modes == {"home": "home", "buttons": "map", "macros": "macro", "leds": "leds", "sticks": "view",
+                     "triggers": "view", "rumble": "view"}
     assert app.ctrl[app.map_back] == ({}, "back") and not app.map_back.find_all()     # no back render here
+    assert app.ctrl[app.macro_back] == ({}, "macroback") and not app.macro_back.find_all()
 
 
 def test_draw_controller_map_and_home_clicks(app):
@@ -44,16 +45,14 @@ def test_home_click_ignored_in_dinput_preview(app):
         app.preview_only = False
 
 
-def test_leds_canvas_dots_pick_target(app):
+def test_leds_canvas_arcs_pick_leds(app):
     cv = leds_canvas(app)
     assert len(app.led_items) == len(app.ctrl)
-    assert all(len(items) == (0 if c is app.map_back else 24) for c, items in app.led_items)
-    canvas, item = app.swatches["single5"]
-    assert canvas is cv
-    fire(app, cv, item)
+    assert all(len(items) == (0 if c in (app.map_back, app.macro_back) else 24) for c, items in app.led_items)
+    _, items = next(x for x in app.led_items if x[0] is cv)
+    fire(app, cv, items[5])
     pump(app)
-    assert app.color_target == "single5" and app.v["theme"].get() == 4
-    assert app.target_title.cget("text") == "Editando: LED 6 (personalizado)"
+    assert app.led_sel == {5} and app.v["theme"].get() == 4
 
 
 def test_labels_one_per_button_on_its_side(app):
@@ -211,19 +210,22 @@ def test_animate_draws_visible_canvas_only(app):
     app.animate()                                           # no colors loaded: LED fills untouched
     _, leds = next(it for it in app.led_items if it[0] is app.home_canvas)
     assert app.home_canvas.itemcget(leds[0], "outline") == off
-    app.v["theme"].set(5)
     app.colors = {"dyn_color": "#ff0000", "dyn_bg": "#0000ff", "hot_color": "#00ff00", "hot_bg": "#000000",
                   **{f"single{i}": "#123456" for i in range(24)}}
-    app.page = "leds"
-    app.animate()
-    lc = leds_canvas(app)
-    _, ledl = next(it for it in app.led_items if it[0] is lc)
     app.v["theme"].set(4)
+    app.page = "sticks"
     app.animate()
-    assert lc.itemcget(ledl[0], "outline") == "#123456"
+    sc = app.page_canvas["sticks"]
+    _, ledl = next(it for it in app.led_items if it[0] is sc)
+    assert sc.itemcget(ledl[0], "outline") == "#123456"
     halo = mix(theme.SKINS[app.skin]["body"][1], "#000000", .35)
-    assert lc.itemcget(app.led_glow[lc][0], "outline") == mix("#123456", halo, .7)
+    assert sc.itemcget(app.led_glow[sc][0], "outline") == mix("#123456", halo, .7)
     assert app.home_canvas.itemcget(leds[0], "outline") == off          # not visible: untouched
+    lc = leds_canvas(app)
+    before = [lc.itemcget(i, "outline") for i in next(it for it in app.led_items if it[0] is lc)[1]]
+    app.page = "leds"
+    app.animate()                                           # the RGB tab's rings show what is picked, not the effect
+    assert [lc.itemcget(i, "outline") for i in next(it for it in app.led_items if it[0] is lc)[1]] == before
     app.page = "buttons"
     app.animate()
     app.page = "profile"                                    # view drawing: input only, LEDs too
@@ -270,14 +272,15 @@ def test_apply_skin_draws_skin_colors(skinned, name):
     app.apply_skin(name)
     assert app.skin == name
     assert app.map_items is app.ctrl[app.map_canvas][0] and app.home_items is app.ctrl[app.home_canvas][0]
-    n = len(app.page_canvas)                                             # + the empty back view
-    assert len(app.ctrl) == n + 1 and len(app.led_items) == n + 1 and len(app._imgs) == n and len(app.led_glow) == n + 1
+    n = len(app.page_canvas)                                             # + the two empty back views
+    assert len(app.ctrl) == n + 2 and len(app.led_items) == n + 2 and len(app._imgs) == n and len(app.led_glow) == n + 2
     for c, (parts, mode) in app.ctrl.items():
-        if mode == "back":
+        if mode in ("back", "macroback"):
             continue
         for pname, p in parts.items():
             assert p["base"] == sk[geometry.ROLES.get(pname, "btn")]
-            shown = (theme.SEL_FILL, theme.ACCENT, theme.ACCENT) if (mode, pname) == ("map", app.sel_btn) else p["base"]
+            chosen = (mode, pname) in (("map", app.sel_btn), ("macro", app.macro_key))
+            shown = (theme.SEL_FILL, theme.ACCENT, theme.ACCENT) if chosen else p["base"]
             assert p["st"] == shown                                      # refresh_mapping restyled the new items
             assert c.itemcget(p["body"], "fill") == shown[0] and c.itemcget(p["body"], "outline") == shown[1]
             if p["text"]:
@@ -287,9 +290,11 @@ def test_apply_skin_draws_skin_colors(skinned, name):
         assert c.type(parts["L3"]["extra"][1]) == "arc"                 # stick cap highlight
         _, leds = next(x for x in app.led_items if x[0] is c)
         assert len(leds) == 24 and len(app.led_glow[c]) == 24
-        assert {c.itemcget(i, "outline") for i in leds + app.led_glow[c]} == {sk["led_off"]}
+        if mode != "leds":                                               # the RGB tab paints its own rings
+            assert {c.itemcget(i, "outline") for i in leds + app.led_glow[c]} == {sk["led_off"]}
         assert float(c.itemcget(leds[0], "width")) > float(c.itemcget(app.led_glow[c][0], "width")) * 0.4
-        image = [i for i in c.find_all() if c.type(i) == "image" and not {"callout", "overlay"} & set(c.gettags(i))]
+        image = [i for i in c.find_all() if c.type(i) == "image"
+                 and not {"callout", "overlay", "rings"} & set(c.gettags(i))]
         assert len(image) == 1 and app._imgs[c].width() > 0
         for n in ("LT", "RT"):                                           # triggers sit behind the body image
             assert parts[n]["shape"] == "poly" and parts[n]["body"] < image[0] < parts["A"]["body"]
@@ -300,38 +305,22 @@ def test_apply_skin_draws_skin_colors(skinned, name):
         assert px(img, 0, 0) is None and px(img, int(220 * app.s), int(100 * app.s))     # body filled, corner not
 
 
-def test_apply_skin_keeps_interaction_and_leds_swatches(skinned):
+def test_apply_skin_keeps_interaction_and_the_leds(skinned):
     app = skinned
     app.apply_skin("dark")
     app.apply_skin("lilac")
     assert len(app.led_items) == len(app.ctrl) and sum(1 for c, _ in app.led_items if c is leds_canvas(app)) == 1
     cv = leds_canvas(app)
-    canvas, item = app.swatches["single7"]
-    assert canvas is cv and cv.type(item) == "arc"
-    fire(app, cv, item)
+    _, items = next(x for x in app.led_items if x[0] is cv)
+    assert cv.type(items[7]) == "arc" and cv.find_withtag("rings")     # the rings drawn again
+    fire(app, cv, items[7])
     pump(app)
-    assert app.color_target == "single7" and app.v["theme"].get() == 4
+    assert app.led_sel == {7} and app.v["theme"].get() == 4
     fire(app, app.map_canvas, "b:Y")                                    # redrawn parts are still clickable
     assert app.sel_btn == "Y" and app.page == "picker"
     fire(app, app.home_canvas, "b:X")
     assert app.sel_btn == "X" and app.page == "buttons"
     assert app.map_items["X"]["st"] == (theme.SEL_FILL, theme.ACCENT, theme.ACCENT)     # refresh_mapping restyled
-
-
-def test_apply_skin_repaints_swatches_only_with_colors(skinned):
-    app = skinned
-    app.colors = {}
-    app.apply_skin("dark")                                              # no colors loaded: arcs keep the skin's "off"
-    cv = leds_canvas(app)
-    canvas, item = app.swatches["single2"]
-    assert canvas is cv and cv.itemcget(item, "outline") == theme.SKINS["dark"]["led_off"]
-    app.colors = {"dyn_color": "#ff0000", "dyn_bg": "#0000ff", "hot_color": "#00ff00", "hot_bg": "#000000",
-                  **{f"single{i}": f"#1000{i:02x}" for i in range(24)}}
-    app.apply_skin("lilac")
-    canvas, item = app.swatches["single2"]
-    assert canvas.itemcget(item, "outline") == "#100002"
-    cell, dot = app.swatches["hot_color"]
-    assert cell.itemcget(dot, "fill") == "#00ff00"                       # pill dots repainted too
 
 
 def test_outline_skin_draws_strokes_only(skinned):
@@ -340,10 +329,10 @@ def test_outline_skin_draws_strokes_only(skinned):
     app.apply_skin("line")
     sk = theme.SKINS["line"]
     for c, (parts, mode) in app.ctrl.items():
-        if mode == "back":
+        if mode in ("back", "macroback"):
             continue
         assert not [i for i in c.find_all() if c.type(i) == "image"
-                    and not {"callout", "overlay"} & set(c.gettags(i))]               # no shaded body image
+                    and not {"callout", "overlay", "rings"} & set(c.gettags(i))]      # no shaded body image
         assert all(c.itemcget(p["body"], "fill") in (theme.BG, theme.SEL_FILL) for p in parts.values())
         assert not parts["A"]["extra"]                                   # no dome shading on outlines
         greys = [i for i in c.find_all() if c.type(i) == "line" and c.itemcget(i, "fill") == sk["detail"]]

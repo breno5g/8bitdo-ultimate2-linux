@@ -6,12 +6,12 @@ import tkinter as tk
 import webbrowser
 
 from . import i18n, theme
-from .catalog import GYRO_KEYS, LED_TARGETS, OFFICIAL_ORDER, PICKER_ORDER, SECTIONS
+from .catalog import GYRO_KEYS, OFFICIAL_ORDER, PICKER_ORDER, SECTIONS
 from .drawing import rounded, smooth_image
-from .geometry import CALLOUT_ROOM, HEIGHT, WIDTH
+from .geometry import BACK_ROOM, CALLOUT_ROOM, HEIGHT, WIDTH
 from .i18n import LANGS, _
-from .theme import ACCENT, ACCENT_DEEP, BG, FG, LINE, MUTED, SKINS, SUBTLE, THEME_NAMES, TILE_HI
-from .widgets import ColorPicker, Dropdown, Pill, RangeSlider, ScrollColumn, Slider, Toggle, field
+from .theme import ACCENT, ACCENT_DEEP, BG, FG, LINE, MUTED, SKINS, SUBTLE, TILE_HI
+from .widgets import Dropdown, Pill, RangeSlider, ScrollColumn, Slider, Toggle, field
 
 HELP_URL = "https://github.com/MiguelSanzBr/8bitdo-ultimate2-linux#troubleshooting"
 PAGE_TOP = 170                   # settings pages start under the tab bar and the current profile
@@ -96,7 +96,9 @@ class Pages:
         """Canvas with the controller (official render ``key`` or the drawing) for a page; returns it."""
         s = self.s * zoom
         # 20 units of room under the drawing: the vibration rings go past the grips
-        c = tk.Canvas(parent, width=int((WIDTH + 2 * ox) * s), height=int((HEIGHT + 20) * s), bg=BG, highlightthickness=0)
+        room = BACK_ROOM if mode == "macroback" else 0
+        c = tk.Canvas(parent, width=int((WIDTH + 2 * ox) * s), height=int((HEIGHT + 20 + room) * s), bg=BG,
+                      highlightthickness=0)
         self.draw_controller(c, mode, ox=ox, picture=key, zoom=zoom)
         return c
 
@@ -107,8 +109,9 @@ class Pages:
         photo = self.photo(key, zoom)
         s = self.s * zoom
         fitted = photo is not None and key in FITTED
+        room = BACK_ROOM * self.s if mode == "macroback" else 0
         c.place(x=round(x * self.s - ox * s - (photo["dx"] if fitted else 0)),
-                y=round((top - local_top) * self.s - (photo["dy"] if fitted else 18 * s)))
+                y=round((top - local_top) * self.s - (photo["dy"] if fitted else 18 * s) - room))
         return c
 
     def back_link(self, parent, text, cmd):
@@ -335,7 +338,7 @@ class Pages:
         s = self.s
         self.dialog = tk.Canvas(self, bg="#0b0b0b", highlightthickness=0)
         box = tk.Frame(self.dialog, bg=theme.DIALOG_BG, width=int(640 * s), height=int(452 * s))
-        self.dialog.create_window(int(220 * s), int(122 * s), window=box, anchor="nw")
+        self.dialog.create_window(int(220 * s), int(122 * s), window=box, anchor="nw", tags="settings")
         tk.Frame(box, bg=theme.DIALOG_LINE, width=1, height=int(452 * s)).place(x=int(182 * s), y=0)
         self.text(box, _("Configurações"), 28, 52, 20, FG)
         close = self.text(box, "✕", 623, 17, 24, FG, "center", cursor="hand2")
@@ -466,6 +469,7 @@ class Pages:
             b = tk.Canvas(self.view_row, width=int(97 * s), height=int(33 * s), bg=BG, highlightthickness=0,
                           cursor="hand2")
             b.bind("<Button-1>", lambda e, k=key: self.map_view(k))
+            self.hover_view(b, self.view_btns)
             self.put(b, x, 0)
             self.view_btns[key] = (b, text)
         if self.photo("back", MAP_ZOOM):            # the back view needs the official back render
@@ -474,11 +478,29 @@ class Pages:
         self.put(self.button(p, _("Restaurar todos os botões"), self.reset_mapping), 1060, 615 - PAGE_TOP, "e")   # on the Front/Back line
 
     def map_view(self, key):
-        """Front or back view of the Mapping page: the open one's button is blue, its text bold."""
-        s = self.s
-        for k, (b, text) in self.view_btns.items():
-            on = k == key
-            w, h, fill = 97 * s, 33 * s, ACCENT_DEEP if on else "#282828"
+        """Front or back view of the Mapping page."""
+        self.paint_view_buttons(self.view_btns, key)
+        shown, hidden = (self.map_canvas, self.map_back) if key == "front" else (self.map_back, self.map_canvas)
+        hidden.place_forget()
+        shown.place(**self.map_places[shown])
+        self.page_canvas["buttons"] = shown
+
+    def hover_view(self, b, buttons):
+        """Front / Back button ``b`` of ``buttons`` redrawn when the pointer enters or leaves it."""
+        for seq, on in (("<Enter>", True), ("<Leave>", False)):
+            b.bind(seq, lambda e, on=on: (setattr(b, "hovered", on), self.paint_view_buttons(buttons)))
+
+    def paint_view_buttons(self, buttons, key=None):
+        """The Front / Back buttons: the open view's is blue, its text bold; under the pointer brighter, with white
+        text. ``key``: the open view (default: the one painted last)."""
+        s, opened = self.s, self.__dict__.setdefault("_open_view", {})
+        if key is None:
+            key = opened[id(buttons)]
+        opened[id(buttons)] = key
+        for k, (b, text) in buttons.items():
+            on, lit = k == key, getattr(b, "hovered", False)
+            w, h = 97 * s, 33 * s
+            fill = ("#33799b" if lit else ACCENT_DEEP) if on else (TILE_HI if lit else "#282828")
             b.delete("all")
             img = smooth_image(self, ("view", fill, w), w - 2 * s, h - 2 * s,
                                lambda d, f, fill=fill: d.rounded_rectangle((0, 0, (w - 2 * s) * f - 1, (h - 2 * s) * f - 1),
@@ -487,11 +509,8 @@ class Pages:
                 b.create_image(s, s, image=img, anchor="nw")
             else:
                 rounded(b, s, s, w - s, h - s, 4 * s, fill=fill, outline="")
-            b.create_text(w / 2, h / 2, text=text, fill=FG if on else "#939393", font=theme.px(18, "bold" if on else "normal"))
-        shown, hidden = (self.map_canvas, self.map_back) if key == "front" else (self.map_back, self.map_canvas)
-        hidden.place_forget()
-        shown.place(**self.map_places[shown])
-        self.page_canvas["buttons"] = shown
+            b.create_text(w / 2, h / 2, text=text, fill=FG if on or lit else "#939393",
+                          font=theme.px(18, "bold" if on else "normal"))
 
     def _p_picker(self, parent):
         """Function picker of a button (the official app's page of glyphs)."""
@@ -588,7 +607,9 @@ class Pages:
         t = self.v["triggers"]
         for (side, lbl), y in zip((("left", _("Gatilho LT")), ("right", _("Gatilho RT"))), (29, 179)):
             self.label_at(col, lbl, y)
-            self.range_at(col, y + 54, t[f"{side}_start"], t[f"{side}_end"], 255)
+            # like the official ranges: 0 and 100 under the thumbs (the output), the dragged value above it
+            self.range_at(col, y + 54, t[f"{side}_start"], t[f"{side}_end"], 255, labels=("0", "100"),
+                          tip=lambda v: str(round(v * 100 / 255)))
         self.label_at(col, _("Trocar LT e RT"), 329)
         self.toggle_at(col, 341, 332, self.v["feat"]["swap_triggers"])
         self.page_picture(p, "triggers")
@@ -641,51 +662,6 @@ class Pages:
             self.gyro_more.pack(fill="x")
         else:
             self.gyro_more.pack_forget()
-
-    def _p_leds(self, p):
-        s = self.s
-        c = self.panel(p, 48, 196 - PAGE_TOP, 300, 300)
-        tabs = tk.Frame(c, bg=theme.PANEL)
-        tabs.pack(fill="x", pady=(0, int(12 * s)))
-        self.theme_tabs = {}
-        for value, name in THEME_NAMES.items():
-            t = tk.Canvas(tabs, height=int(40 * s), width=int(63 * s), bg=theme.PANEL, highlightthickness=0,
-                          cursor="hand2")
-            t.pack(side="left", expand=True, fill="x")
-            t.bind("<Button-1>", lambda e, v=value: self.v["theme"].set(v))
-            t.bind("<Configure>", lambda e: self.paint_theme_tabs())
-            self.theme_tabs[value] = (t, _(name))
-        self.v["theme"].trace_add("write", lambda *_: (self.paint_theme_tabs(), self.apply_theme()))
-        grid = tk.Frame(c, bg=theme.PANEL)
-        grid.pack(fill="x")
-        self.target_labels = {}
-        for i, (key, label, _t) in enumerate(LED_TARGETS):
-            cell = Pill(grid, _(label), s, cmd=lambda k=key: self.pick_color(k), fill=TILE_HI, hover=LINE,
-                        font=theme.px(12), radius=4, padx=6, pady=5, dot=True)
-            cell.grid(row=i // 2, column=i % 2, sticky="ew", padx=int(2 * s), pady=int(2 * s))
-            self.swatches[key] = (cell, "dot")
-            self.target_labels[key] = cell
-        for col in range(2):
-            grid.columnconfigure(col, weight=1, uniform="targets")
-        self.target_title = tk.Label(c, bg=theme.PANEL, fg=MUTED, font=theme.px(13))
-        self.target_title.pack(anchor="w", pady=(int(8 * s), int(6 * s)))
-        self.picker = ColorPicker(c, s * .8, self.on_pick)
-        self.picker.pack(anchor="w")
-        tk.Label(c, text=_("Velocidade da roda"), bg=theme.PANEL, fg=MUTED, font=theme.px(14)).pack(anchor="w", pady=(int(8 * s), 0))
-        Slider(c, self.v["hot_speed"], 1, 15, s).pack(fill="x")
-        self.text(p, _("Clique num LED do controle para pintar só ele."), 1030, 668 - PAGE_TOP, 13, MUTED, "e")
-        self.page_picture(p, "leds", "leds")
-
-    def paint_theme_tabs(self):
-        """LED theme tabs: the active one in accent with an underline (the official Default/Custom tabs)."""
-        s = self.s
-        for value, (t, name) in self.theme_tabs.items():
-            on = str(self.v["theme"].get()) == str(value)
-            w = t.winfo_width() if t.winfo_width() > 1 else int(t["width"])
-            t.delete("all")
-            t.create_text(w / 2, 18 * s, text=name, fill=ACCENT if on else SUBTLE, font=theme.px(14))
-            if on:
-                t.create_line(4 * s, 38 * s, w - 4 * s, 38 * s, fill=ACCENT, width=max(1, round(2 * s)))
 
     # ------------------------------------------------------------ navigation
     def set_preview_only(self, on):

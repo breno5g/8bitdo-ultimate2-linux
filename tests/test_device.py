@@ -257,3 +257,24 @@ def test_partial_write_only_touches_range(dev, fake):
 def test_partial_write_bad_range(dev, fake):
     with pytest.raises(AssertionError):
         dev.write_config(bytes(fake.cfg), 10, 10)
+
+
+def test_rumble_runs_and_stops_the_motors(monkeypatch):
+    import struct
+    sent, writes, closed = [], [], []
+    monkeypatch.setattr(dm.os, "open", lambda p, f: 99)
+    monkeypatch.setattr(dm.os, "close", lambda fd: closed.append(fd))
+    monkeypatch.setattr(dm.os, "write", lambda fd, b: writes.append(struct.unpack("<qqHHi", b)[2:]))
+
+    def ioctl(fd, req, eff):
+        assert req == dm.EVIOCSFF and struct.unpack_from("<HH", eff, 10) == (0xFFFF, 0)
+        sent.append(struct.unpack_from("<hHH", eff, 2)[:1] + struct.unpack_from("<HH", eff, 16))
+        struct.pack_into("<h", eff, 2, 4)                        # kernel assigns effect id 4
+    monkeypatch.setattr(dm.fcntl, "ioctl", ioctl)
+    motor = dm.Rumble("/dev/input/event29")
+    motor.set(0xFFFF, 0)
+    motor.set(0xFFFF, 0)                                         # unchanged: nothing sent
+    motor.set(0xFFFF, 0xFFFF)
+    motor.close()
+    assert sent == [(-1, 0xFFFF, 0), (4, 0xFFFF, 0xFFFF)]
+    assert writes == [(0x15, 4, 1), (0x15, 4, 1), (0x15, 4, 0)] and closed == [99]

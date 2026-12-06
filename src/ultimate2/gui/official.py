@@ -27,8 +27,12 @@ FUNCTION_GLYPHS = {"A": "a", "B": "b", "X": "x", "Y": "y", "LB": "l1", "RB": "r1
                    "Up": "up", "Down": "down", "Left": "left", "Right": "right", "None": "null", "TurboAuto": "autoturbo",
                    "P1": "pr", "P2": "pl", "P3": "l4", "P4": "r4",
                    **{f"{s}_{d}": f"{s.lower()}{d.lower()}" for s in ("LS", "RS") for d in ("Up", "Down", "Left", "Right")}}
+# events of the Macros tab's editor -> the official app's chip of it (A, B, ..., l2 = LT, lup = left stick up)
+MACRO_CHIPS = ["a", "b", "x", "y", "l", "r", "l2", "r2", "l3", "r3", "select", "start", "up", "down", "left", "right",
+               *[f"{side}{d}" for side in "lr" for d in ("up", "upright", "right", "rightdown", "down", "downleft",
+                                                          "left", "leftup")]]
 # settings tab -> the official app's menu icon (resource/menu/<icon>_<normal|selection>.png)
-TAB_ICONS = {"buttons": "mapping", "sticks": "stick", "triggers": "trigger", "rumble": "vibration", "leds": "led",
+TAB_ICONS = {"buttons": "mapping", "macros": "macro", "sticks": "stick", "triggers": "trigger", "rumble": "vibration", "leds": "led",
              "gyro": "axis"}
 # asset name -> resource name inside the assembly (lower case, as WPF stores it)
 PICTURES = {
@@ -55,8 +59,19 @@ PICTURES = {
     "fw-pad": "resource/selectplatform/ultimatec2_outlineselection.png",
     "fw-receiver": "resource/selectplatform/jp_usboutlinenormal.png",
     "cursor": "resource/sticks/sticks_cursor.png",
+    # Macros tab: its event chips (resource/macro/<event>_<down|up>_<normal|selection>.png), the editor's buttons
+    # (their English words are drawn in them), its play modes and the ••• menu's icons
+    **{f"chip-{c}-{d}-{st}": f"resource/macro/{c}_{d}_{st}.png" for c in MACRO_CHIPS for d in ("down", "up")
+       for st in ("normal", "selection")},
+    "macro-start": "resource/macro/recorden_normal.png", "macro-start-enter": "resource/macro/recorden_enter.png",
+    "macro-stop": "resource/macro/stopen_normal.png", "macro-stop-enter": "resource/macro/stopen_enter.png",
+    "macro-delete": "resource/macro/deleteen_normal.png", "macro-delete-enter": "resource/macro/deleteen_enter.png",
+    **{f"mode-{m}{st}": f"resource/macro/function/{m}_{st[1:] or 'normal'}.png" for m in ("once", "infinite", "edittime")
+       for st in ("", "-enter")},
+    **{f"menu-{k}{st}": f"resource/platform/{k}_{st[1:] or 'normal'}.png" for k in ("rename", "copy", "delete")
+       for st in ("", "-enter")},
 }
-CACHE_VERSION = 5                # bump when PICTURES grows: older caches are extracted again
+CACHE_VERSION = 9                # bump when PICTURES grows: older caches are extracted again
 # Wine prefixes searched under $HOME (glob patterns ending at the "Program Files" folders)
 PREFIXES = (".wine*/drive_c/Program Files*", ".local/share/wineprefixes/*/drive_c/Program Files*",
             ".local/share/bottles/bottles/*/drive_c/Program Files*",

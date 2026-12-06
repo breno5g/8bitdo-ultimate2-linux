@@ -25,7 +25,7 @@ escopo (o projeto não implementa no protocolo) · **+** só no `u2gui`.
 | H1 | Nome do controle | "Ultimate 2 Wireless Controller" | = |
 | H2 | Foto do controle | render oficial | = |
 | H3 | Tipo de conexão | ícone do receptor a 60 % | = |
-| H4 | Bateria | ícone + % quando o controle informa | V |
+| H4 | Bateria | — (o oficial mostra só o ícone de conexão) | + (ícone + % quando o controle informa, 12 px depois do ícone de conexão) |
 | H5 | Profiles / Firmware | quadrados cinza arredondados, hover mais claro | = |
 | H6 | Ajuda (?) | abre a ajuda | V (abre a documentação do projeto) |
 | H7 | Vários controles | setas para alternar | X |
@@ -44,7 +44,7 @@ escopo (o projeto não implementa no protocolo) · **+** só no `u2gui`.
 | # | Função | Original | Estado |
 |---|---|---|---|
 | S1 | Voltar para Profiles | seta de 80 px + texto, quadrado cinza no hover | = |
-| S2 | Abas | Mapping, Macros, Stick, Trigger, Vibration, RGB, Motion (esta em negrito) | V (sem Macros: as abas seguintes ficam uma posição à esquerda) |
+| S2 | Abas | Mapping, Macros, Stick, Trigger, Vibration, RGB, Motion (esta em negrito) | = (Macros só no Ultimate 2: os outros controles guardam as macros no registro) |
 | S3 | Perfil atual | ícone do slot, "Current Profile:", ícone da plataforma + nome, em `#BBBBBB` | = |
 | S4 | Coluna de ajustes | 518 px de altura com barra de rolagem branca de 3 px quando não cabe | = |
 
@@ -58,7 +58,22 @@ escopo (o projeto não implementa no protocolo) · **+** só no `u2gui`.
 | M4 | Botão apertado | nada acontece | = |
 | M5 | Front / Back | botões; o aberto azul, texto em negrito | = |
 | M6 | Restaurar todos os botões | — | + |
-| M7 | Macros | aba própria | X |
+| M7 | Macros | aba própria | = (ver Macros) |
+
+### Macros
+
+| # | Função | Original | Estado |
+|---|---|---|---|
+| MA1 | Aba | "Click on the key / to configure"; o controle 128 px à direita, com os rótulos do Mapping | = |
+| MA2 | Botão escolhido | quadro branco de 40 px no rótulo; nome do botão, "Create a new macro" e a biblioteca | = |
+| MA3 | Menu ••• | Activate (ou Deactivate), Rename, Copy, Delete, com ícones à direita; o ••• fica aceso | = |
+| MA4 | Macro ativa | M1…M4 em azul com a linha guia azul (também no Mapping); o nome sublinhado em azul | = |
+| MA5 | Home / Star | não recebem macro | = |
+| MA6 | Página de nome | "Macros", campo centralizado, dica, OK / Cancel; nome repetido: página com OK | V ("Macro name" e "A macro with this name already exists" no lugar de "Profile name" e "Profile already exists") |
+| MA7 | Editor | modo (Single / Repeated / Multiple) com ícones, intervalo e repetições, tempo uniforme, Start / Stop, fila de eventos com os tempos, Delete com um evento escolhido, Clear, Save | = (campos crescem com os dígitos como os oficiais) |
+| MA8 | Gravação | apertos e direções dos analógicos lidos do controle; para em 200 passos | = |
+| MA9 | Diálogos | excluir, limite de quatro macros, falha ao salvar, anel "Loading" | V (limite: "controller" no lugar de "keyboard") |
+| MA10 | Biblioteca | `Config/MacroData` no PC; macros do controle entram nela | = (`~/.local/share/ultimate2/macros/`) |
 
 ### Stick
 
@@ -74,25 +89,29 @@ escopo (o projeto não implementa no protocolo) · **+** só no `u2gui`.
 
 | # | Função | Original | Estado |
 |---|---|---|---|
-| T1 | Alcance L/R, trocar LT/RT | slider de dois polegares, chave | = |
-| T2 | Arcos | quarto de círculo azul de 5 px saindo de cada gatilho na vista de cima | = |
-| T3 | Pressão ao vivo | o cursor desliza da base (solto) à ponta (100 %); porcentagem inteira (para baixo) em azul ao lado, do lado de dentro; some em repouso | = |
+| T1 | Alcance L/R, trocar LT/RT | slider de dois polegares com 0 e 100 fixos embaixo (a saída) e o valor numa caixa branca acima do polegar arrastado; chave | = |
+| T2 | Arcos | quarto de círculo de 5 px saindo de cada gatilho na vista de cima, azul dentro do alcance e `#3A3A3A` fora dele | = |
+| T3 | Pressão ao vivo | o cursor desliza da base (solto) à ponta (100 %) pelo curso físico; ao lado, do lado de dentro, o valor enviado (o curso passado pelo alcance), inteiro para baixo, em azul; some em zero | = |
 
 ### Vibration
 
 | # | Função | Original | Estado |
 |---|---|---|---|
 | V1 | Força L/R | slider 0–5 com marcas brancas e números | = |
-| V2 | Teste | segurar o gatilho anima anéis azuis no fim do grip do mesmo lado (e vibra o motor) | V (anéis iguais; o motor ainda não vibra) |
+| V2 | Teste | segurar o gatilho anima anéis azuis no fim do grip do mesmo lado (e vibra o motor) | = (o motor pelo force feedback do `xpad`: LT o esquerdo, RT o direito, na intensidade dos sliders) |
 | V3 | Vibração nos gatilhos | — | + (aparece abaixo, com a barra de rolagem) |
 
 ### RGB
 
 | # | Função | Original | Estado |
 |---|---|---|---|
-| R1 | Modos | painel com abas Default / Custom | V (Dinâmico, Roda, Personalizado, Desligado, com roda de cores) |
-| R2 | Sincronizar esquerda/direita | caixa "Sync left/right RGB" | F |
-| R3 | LEDs na foto | anéis de 12 segmentos largos; clique escolhe um LED; Ctrl para vários | V (mostram as cores do controle; sem seleção múltipla) |
+| R1 | Modos | painel com abas Default / Custom; Default com a lista Close / Tracing RGB / Background RGB | = (a lista diz "Off" onde o oficial diz "Close") |
+| R2 | Sincronizar esquerda/direita | caixa "Sync left/right RGB" | = (marcar a caixa também traz para a seleção o LED correspondente dos LEDs já escolhidos) |
+| R3 | LEDs na foto | anéis de 12 segmentos largos; clique escolhe um LED; Ctrl para vários; escolhido em azul claro, os outros em azul escuro | = no clique e no Ctrl; V nas cores: cada segmento mostra a cor do seu LED e os escolhidos ganham uma borda azul clara (pedido do usuário: ver a cor mudar na prévia). Desenhados com antialiasing |
+| R4 | Editor de cor | "Default" com 7 cores prontas, linha Color, roda matiz/saturação, campos # / R / G / B, barra Dark–Light | = (arrastar na roda ou na barra mostra a cor nos anéis e só grava no controle ao soltar) |
+| R5 | Cor de fundo dos efeitos | — (o oficial só edita a cor) | + (linha "Background" em Tracing RGB e Background RGB; um anel branco marca a linha que a roda edita) |
+| R6 | Velocidade do Tracing | "Speed" com slider 1–15 de bolinha azul | = |
+| R7 | Rodapé | "Hold Ctrl to multi-select" | = |
 
 ### Motion
 
@@ -130,9 +149,32 @@ barra de título é a do sistema), "Back up" / "Restore backup" no lugar de "Cre
 painel de RGB do `u2gui`, a lista de firmwares e o botão Update, as seções de atualização do diálogo, a seção
 "Vibração nos gatilhos", "Mais funções" no seletor e "Restaurar todos os botões" no mapeamento.
 
+### Aba Macros
+
+21 casos com a mesma regra: a aba (vazia, com um botão escolhido, macro ativa, menus •••), o Mapping com M1, o verso, o
+anel "Loading", os diálogos (excluir, limite de quatro macros), a página de nome (vazia, sem nome) e o editor (macro
+nova, gravando, os três modos, a lista do modo, macro com intervalo uniforme). As macros do app oficial vieram do
+controle (`u2ctl apply-macros`), que o app importa para a biblioteca.
+
+| Rodada | Resultado |
+|---|---|
+| 1 | 22 diferentes: menus ••• e do modo com linhas baixas, campos de largura fixa, campo uniforme sem a caixa branca, chips de analógico menores, diálogos, anel pequeno, títulos das teclas |
+| 2 | 21 diferentes, quase só 1–3 px: M1 alto, anéis de reamostragem nos cantos, botões da página de nome, dígitos dos campos editáveis |
+| 3 | 21 diferentes: as estruturais e de renderização (abaixo), mais a linha dos campos editáveis coberta, os dígitos das caixas brancas, cantos de 5 px e a borda de cima de RB no verso, corrigidos depois |
+| 4 | 21 diferentes, só nas categorias abaixo e nas comuns às outras abas (engrenagem, peso das abas, Front / Back, linhas guia, traço do Wine) |
+
+Diferenças que continuam, por decisão ou por estado do quadro: os textos "Macro name", "Please enter the macro name" e
+"controller" (o oficial copia "Profile name", "profile name" e "keyboard" de outras telas), os ícones do menu ••• (o
+oficial usa a fonte de ícones dele), o cursor piscando no campo vazio, os retângulos de foco tracejados do WPF, a fase
+do anel "Loading", o cinza de "Create a new macro" depois de voltar da página de nome, o "1640" cortado (falha do
+oficial), o "1" com pé da Liberation Sans e os cantos do menu (uma janela Tk não tem transparência).
+
+O hover segue a regra do usuário, não o oficial: só clareia o que é clicável e mostra a mão, sem bordas (o oficial põe
+o quadro branco nos rótulos, borda branca em Front / Back e pinta as pílulas de azul).
+
 As ferramentas (gravação, harness que monta cada estado, geração dos pares) ficam fora do repositório, porque usam
 capturas do app oficial.
 
 ## Pendências
 
-C1, P2 (mover, copiar, excluir), R2, a aba Macros, a vibração física no teste e a lista de firmwares.
+C1, P2 (mover, copiar, excluir), R2 e a lista de firmwares.

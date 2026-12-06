@@ -12,9 +12,26 @@ SUBTLE = "#bbbbbb"               # the official app's titles: device name
 ACCENT_DEEP = "#296785"          # filled controls: switch on, selected Front/Back, active profile
 GLYPH, LEADER = "#8b8b8b", "#4a4a4a"   # Buttons page function glyphs and leaders
 ROW_FG, ROW_LINE, ROW_HOVER, DIM, DOTS = "#a2a2a2", "#282828", "#454545", "#727272", "#515151"   # Profiles page
+# Macros tab, its name page and its editor (measured on the official app)
+MACRO_DOTS = "#5d5d5d"           # the ••• of a library macro (lighter than the Profiles page's)
+MENU_FG, MENU_HOVER = "#adadad", "#717171"   # the official popup menus: labels and icons; a row under the pointer
+NAME_BTN, NAME_HINT = "#2e2e2e", "#bfbfbf"   # name page: its buttons and the field's line; the field's placeholder
+CARET = "#d9d9d9"                # the name field's caret (official)
+ARC_OFF = "#3a3a3a"              # Triggers page: the part of an arc outside the trigger's range (official)
+MACRO_BTN = "#313131"            # the dialogs' buttons; Start (drawn when the official picture has other words)
+BTN_OFF, BTN_OFF_FG = "#2b2b2b", "#545454"   # Cancel; Clear and Save with nothing to clear or save (and their label)
+DIALOG_OK, CHECK_RING = "#b1b1b1", "#1b1b1b"  # the label of OK / Yes; the ring inside the uniform-time checkbox
+MACRO_INK = "#a8a8a8"            # the mode dropdown's border, label and arrow; the empty row's hint
+FIELD_LINE, FIELD_UNIT = ("#9b9b9b", "#8e8e8e"), "#e5e5e5"   # the row's time fields: their 2 px line, their "ms"
+RECORD = dict(lit="#464646", fg="#acacac", dot="#c04040", ring="#d26a6a")   # Start / Stop drawn: under the pointer,
+DELETE = dict(bg="#2a2a2a", mark="#b34040", fg="#6b6b6b")                  # label, red dot; Delete drawn
 CARD_LINE = "#5c5c5c"            # Firmware page: the border of a device card that is not selected
 DIALOG_BG, DIALOG_FG, DIALOG_LINE = "#212121", "#d3d3d3", "#707070"   # the Settings dialog
 PANEL, TRACK, SWITCH_OFF, KNOB_OFF = "#232323", "#2e2e2e", "#2b2b2b", "#aaaaaa"
+# RGB tab (official): the panel's labels, tabs and list; the #/R/G/B labels and the speed; the footer hint; the
+# rings when the LEDs are off
+RGB_FG, RGB_LABEL, RGB_HINT, RGB_OFF = "#a7a7a7", "#d2d2d2", "#747474", "#000000"
+RGB_KNOB = "#50b3e3"             # the RGB speed slider's round thumb (white rim)
 LINK = "#a1a1a1"                 # the home page's link icon
 BODY_FILL, SEL_FILL = "#212121", "#1f3a48"
 DISABLED_FILL = "#1c1c1c"
@@ -36,6 +53,15 @@ def pick_family(root):
     return next((f for f in PREFERRED_FAMILIES if f in tkfont.families(root)), "Sans")
 
 
+NARROW = FAMILY          # replaced at startup by pick_narrow()
+NARROW_FAMILIES = ("Liberation Sans Narrow", "Arial Narrow", "Nimbus Sans Narrow")
+
+
+def pick_narrow(root):
+    """A condensed face for the M1… labels (the official one is narrow), else the UI font."""
+    return next((f for f in NARROW_FAMILIES if f in tkfont.families(root)), FAMILY)
+
+
 def font(size, weight="normal"):
     return (FAMILY, size, weight)
 
@@ -43,13 +69,13 @@ def font(size, weight="normal"):
 SCALE = 1.0              # UI scale, set at startup (App.s): the official app's pixels are multiplied by it
 
 
-def px(n, weight="normal"):
+def px(n, weight="normal", family=None):
     """Font ``n`` pixels tall in the official app (its sizes are in pixels), at the UI scale."""
-    return (FAMILY, -max(1, round(n * SCALE)), weight)
+    return (family or FAMILY, -max(1, round(n * SCALE)), weight)
 
 
 # LED theme names shown in the UI (protocol values: see ultimate2.protocol.THEMES)
-THEME_NAMES = {2: "Dinâmico", 3: "Roda", 4: "Personalizado", 5: "Desligado"}
+THEME_NAMES = {2: "Fundo RGB", 3: "Rastro RGB", 4: "Personalizado", 5: "Desligado"}   # the official names
 
 # controller skins: body gradient (top, middle, bottom) and (fill, outline, label) per button role
 LINE_FG = "#e8e8e8"

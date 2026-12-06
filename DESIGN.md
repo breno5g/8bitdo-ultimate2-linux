@@ -33,13 +33,22 @@ this repository.
 | `ACCENT_DEEP` | `#296785` | filled controls: switch on, Front/Back, active profile |
 | `WARN` | `#DB9B34` | notices (the official app's orange tip text) |
 | `DANGER` | `#E94141` | errors, disconnection |
+| `MACRO_DOTS` / `MENU_FG` | `#5D5D5D` / `#ADADAD` | Macros tab: ••• of a library macro; labels and icons of the popup menus |
+| `NAME_BTN` / `NAME_HINT` | `#2E2E2E` / `#BFBFBF` | macro name page: buttons and field line; placeholder |
+| `MACRO_BTN` / `MACRO_INK` | `#313131` / `#A8A8A8` | macro dialogs' buttons, drawn Start; mode dropdown, empty-row hint |
+| `BTN_OFF` / `BTN_OFF_FG` / `DIALOG_OK` / `CHECK_RING` | `#2B2B2B` / `#545454` / `#B1B1B1` / `#1B1B1B` | Cancel; Clear and Save with nothing to do; OK / Yes labels; ring inside the checkbox |
+| `FIELD_LINE` / `FIELD_UNIT` | `#9B9B9B`+`#8E8E8E` / `#E5E5E5` | macro editor time fields: 2 px line, "ms" (read-only digits in `MUTED`) |
+| `RECORD` / `DELETE` | dicts | Start / Stop and Delete drawn when the official pictures (English words) do not fit the language |
+| `RGB_FG` / `RGB_LABEL` / `RGB_HINT` | `#A7A7A7` / `#D2D2D2` / `#747474` | RGB tab: panel labels, inactive tab, effect list; # / R / G / B labels and the speed; "Hold Ctrl" hint |
+| `RGB_OFF` / `RGB_KNOB` | `#000000` / `#50B3E3` | RGB tab: the rings with the LEDs off; the speed slider's round thumb |
 
 Type: Arial, which is what the official app draws with under Wine (Liberation Sans or Arimo on Linux, same metrics),
 in pixel sizes read from its BAML: device name 22 px, current profile 20 px, setting labels 19 px, back labels 16 px,
 range numbers 16 px, tab labels 14 px.
 
-Shapes: rounded corners are true arcs; pills, switches, slider thumbs, the stick disks, trigger arcs and the Front /
-Back buttons are drawn antialiased with Pillow (Tk canvases draw jagged shapes), plain canvas shapes without it.
+Shapes: rounded corners are true arcs; pills, switches, slider thumbs, the stick disks, trigger arcs, the Front /
+Back buttons and the RGB tab's LED rings, wheel and bar are drawn antialiased with Pillow (Tk canvases draw jagged
+shapes), plain canvas shapes without it.
 
 ## Structure
 
@@ -50,6 +59,12 @@ Back buttons are drawn antialiased with Pillow (Tk canvases draw jagged shapes),
   right. Mapping shows the picture centred with the function glyph of each button beside it (front and back
   views); clicking one opens the function picker, a page of glyphs. Sticks and Triggers use two-thumb ranges,
   Vibration a numbered stepped slider, RGB and Motion a rounded panel.
+* **Macros** (second tab, Ultimate 2 only): the Mapping picture 128 px to the right; a click on a button lists the
+  macro library beside it ("Create a new macro", the macros with a ••• popup: Activate/Deactivate, Rename, Copy,
+  Delete). Buttons that play a macro show M1…M4. A name page asks for names; the editor has the mode dropdown, the
+  interval fields, the uniform time, Start/Stop recording from the controller, the row of press/release chips with
+  their times, Clear and Save. Dialogs over the dimmed window confirm deletion and report the four-macro limit and
+  failed saves; a ring turns while a macro is written.
 * **Firmware**: device card and version. **Settings** (gear): a dialog with General and About.
 
 ## Controller pictures
@@ -64,7 +79,7 @@ Pillow) the traced vector drawing is used. The renders are never copied into the
 |---|---|---|
 | 2026-12-04 | Follow the official app's palette, header + tab bar and two-column pages | The user asked for an interface similar to the original |
 | 2026-12-04 | Rebuilt from screenshots of the running official app: home → Profiles → settings, settings column on the left, glyph labels with leaders, picker page, gear dialog | The first pass was inferred from resources only and differed in flow and layout |
-| 2026-12-04 | No Macros tab, no "Create a new profile", no firmware update | Not supported by the protocol work of this project |
+| 2026-12-04 | No Macros tab, no "Create a new profile", no firmware update (Macros: see 2026-12-06) | Not supported by the protocol work of this project |
 | 2026-12-04 | Native window title bar instead of the official custom one | Client-side title bars in Tk break moving/resizing on Wayland |
 | 2026-12-04 | Photos loaded from the user's own installed copy, vector drawing otherwise | Same look without redistributing 8BitDo's artwork |
 | 2026-12-04 | Mapping page: the official app's labels (face buttons on the front view, shoulders and paddles on the back view); Home and Star clickable on the render only | Same reading as the original; Home and Star labels crossed the face buttons' leaders |
@@ -75,6 +90,21 @@ Pillow) the traced vector drawing is used. The renders are never copied into the
 | 2026-12-04 | Live overlays copied from the recording: fixed-size stick disks with the value beside the cursor, trigger arcs with the cursor climbing them, vibration rings; no press highlights on the settings pages | Same behaviour as the official app |
 | 2026-12-04 | The picker shows the official 18 functions; the others this app offers sit behind "More functions" (opened by itself when the button already has one) | Same page as the official app without losing functions |
 | 2026-12-04 | Device details (path, mode, edition) moved from the Firmware page to the About tab | The official Firmware page shows only the cards and the version |
+| 2026-12-06 | Macros tab, copied from the official one (supersedes "No Macros tab") | The macro protocol is now known (`docs/PROTOCOL.md`) |
+| 2026-12-06 | Macro library kept on this computer (`$XDG_DATA_HOME/ultimate2/macros/*.json`); macros on the controller that it lacks are added on read | Same model as the official `Config/MacroData`, whose macros live outside the controller too |
+| 2026-12-06 | "Macro name", "A macro with this name already exists" and "controller" instead of the official "Profile name", "Profile already exists" and "keyboard" | The official words are copied from other pages and mislead |
+| 2026-12-06 | Activating a macro on an empty profile makes it a custom profile | A macro needs an enabled slot, as with any other change |
+| 2026-12-06 | The ••• and mode menus drawn as panels (`widgets.Popup`) | Tk menus cannot have the official 42–44 px rows with icons on the right |
+| 2026-12-06 | Editor number fields grow with their digits; the next label follows | Measured rule of the official fields (line = digits + 26 px) |
+| 2026-12-06 | Start lit on an empty macro or under the pointer, Stop under the pointer; recording stops at 200 steps | Measured on the official editor; the official app keeps 200 steps |
+| 2026-12-06 | The editor shows the last step's time as a last field when it lasts; "uniform time" is checked when all times are equal; an edited macro's Save goes straight back to the tab (a new one shows Save in blue first); OK without a name says so | Measured on the official editor (a library macro stores only its steps) |
+| 2026-12-06 | List titles use the official key names (R, L, R2, L2, SELECT, START, PR, PL); M1…M4 in a condensed face when one is installed | Same reading as the official tab |
+| 2026-12-06 | RGB tab copied from the official one: Default / Custom tabs, effect list, Sync left/right, LED rings picked by click and Ctrl, the official colour editor (presets, wheel, hex / R / G / B, Dark–Light bar) | The user asked for the official tab ("igual ao oficial") |
+| 2026-12-06 | The effects keep a Background row beside Color | The user asked to keep the background colours, which the official tab cannot edit |
+| 2026-12-06 | Custom rings show each LED's colour, the picked ones with an `ACCENT` rim, instead of the official two blues | The user wants to see the colour change on the preview while dragging; a white rim vanished on the white render |
+| 2026-12-06 | A drag on the wheel or the bar previews, the release writes; the panel changes in place during a drag | The user asked for it; rebuilding the panel on every motion made it blink and lost the drag |
+| 2026-12-06 | LED rings drawn as Pillow pictures under invisible Tk arcs (the arcs keep the clicks) | Tk draws thick arcs jagged; the user found them ugly |
+| 2026-12-06 | "Off" / "Desligado" instead of the official "Close" in the effect list | "Close" is a wrong translation in the official app |
 
 ## Open questions
 

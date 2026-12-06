@@ -30,7 +30,6 @@ def test_catalog():
     assert [k for _, k in catalog.SECTIONS][0] == "buttons" and "None" in catalog.KEY_NAMES
     assert "P3" in catalog.KEY_NAMES and catalog.DISPLAY == {"P1": "PR", "P2": "PL", "P3": "L4", "P4": "R4"}
     assert set(catalog.GYRO_KEYS) == {"LT", "RT", "LB", "RB", "L3", "R3"}
-    assert {t for _, _, t in catalog.LED_TARGETS} == {2, 3, 4}
 
 
 def test_geometry_parts_fit_the_box():

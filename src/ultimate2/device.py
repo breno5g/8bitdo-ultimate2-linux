@@ -48,6 +48,34 @@ def knock(node):
         os.close(fd)
 
 
+class Rumble:
+    """The controller's motors through the kernel's force feedback on its input node: what the official app does with
+    XInput while LT / RT is held on its Vibration page."""
+
+    def __init__(self, node):
+        self.fd, self.id, self.now = os.open(node, os.O_RDWR), -1, (0, 0)
+
+    def set(self, strong, weak):
+        """Left (``strong``) and right (``weak``) motors, 0-65535; ``(0, 0)`` stops them."""
+        if (strong, weak) == self.now:
+            return
+        self.now = (strong, weak)
+        if strong or weak:
+            eff = bytearray(48)
+            struct.pack_into("<HhH", eff, 0, FF_RUMBLE, self.id, 0)
+            struct.pack_into("<HH", eff, 10, 0xFFFF, 0)                  # replay: as long as it can, stopped by us
+            struct.pack_into("<HH", eff, 16, strong, weak)
+            fcntl.ioctl(self.fd, EVIOCSFF, eff)
+            self.id = struct.unpack_from("<h", eff, 2)[0]
+        os.write(self.fd, struct.pack("<qqHHi", 0, 0, EV_FF, self.id, 1 if strong or weak else 0))
+
+    def close(self):
+        try:
+            self.set(0, 0)
+        finally:
+            os.close(self.fd)
+
+
 def _usb_out(fd, data):
     buf = ctypes.create_string_buffer(data, len(data))
     fcntl.ioctl(fd, USBDEVFS_BULK, bytearray(struct.pack("III4xP", EP_OUT_24G, len(data), 1000, ctypes.addressof(buf))),

@@ -14,8 +14,10 @@ from .controller import ControllerView
 from .editor import Editor
 from .i18n import _
 from .live_input import PadInput
+from .macro_pages import MacroPages
 from .overlays import Overlays
 from .pages import Pages
+from .rgb_page import RgbPage
 from .sync import DeviceSync
 from .theme import BG, DANGER, DEFAULT_SKIN, EDITION_SKINS, FG, MUTED, SKINS, TILE, WARN
 from .widgets import Pill, Tooltip, panel
@@ -40,7 +42,7 @@ def save_settings(data):
         pass                       # only a convenience (the interface language)
 
 
-class App(Pages, ControllerView, Overlays, Editor, DeviceSync, PadInput, tk.Tk):
+class App(Pages, MacroPages, RgbPage, ControllerView, Overlays, Editor, DeviceSync, PadInput, tk.Tk):
     """Main window. ``self.v`` holds one Tk variable per editable setting of the selected slot."""
 
     def __init__(self):
@@ -53,6 +55,7 @@ class App(Pages, ControllerView, Overlays, Editor, DeviceSync, PadInput, tk.Tk):
         self.title("8BitDo Ultimate 2 — Linux")
         self.configure(bg=BG)
         theme.FAMILY = theme.pick_family(self)
+        theme.NARROW = theme.pick_narrow(self)
         # UI scale from the desktop DPI: the official app's 1080x780 window is drawn in pixels at 96 dpi
         self.s = theme.SCALE = max(1.0, float(self.tk.call("tk", "scaling")) * 72 / 96)
         self.doc = None          # decoded config being edited
@@ -61,7 +64,6 @@ class App(Pages, ControllerView, Overlays, Editor, DeviceSync, PadInput, tk.Tk):
         self.active_slot = None  # profile in use on the controller (3 = default, no custom profile)
         self.busy = False
         self.sel_btn = "A"
-        self.color_target = "hot_color"
         self.theme_dev = None    # LED theme as last read from / written to the controller
         self._loading = False
         self._save_job = None
@@ -78,6 +80,8 @@ class App(Pages, ControllerView, Overlays, Editor, DeviceSync, PadInput, tk.Tk):
         self.pictures = pictures
         self._photos = {}        # (picture, zoom) -> placed render; ("disk", r) -> stick range disk
         self.label_items = {}    # button -> its function label on the Buttons page
+        self.macro_label_items = {}   # the same on the Macros tab
+        self.macro_key = None    # the button the Macros tab is configuring
         self.overlay_items = {}  # canvas -> live overlay items of its page (sticks, triggers, vibration)
         self.page = "home"
         self.pad_down = set()    # buttons currently held on the real controller
@@ -148,6 +152,7 @@ class App(Pages, ControllerView, Overlays, Editor, DeviceSync, PadInput, tk.Tk):
 
     def destroy(self):
         self._closing = True
+        self.rumble(False, False)
         if self.model.knock:                     # the GUI kept the controller in config mode: give it back
             device.leave_config_mode()
         for job in self.tk.splitlist(self.tk.call("after", "info")):   # timers would outlive the window
@@ -203,7 +208,6 @@ class App(Pages, ControllerView, Overlays, Editor, DeviceSync, PadInput, tk.Tk):
                   "gyro_type": I(), "gyro_mode": I(), "gyro_sens": I(), "gyro_dead": I(), "gyro_key": V(),
                   "hot_speed": I(), "theme": I()}
         self.colors = {}
-        self.swatches = {}       # colour key -> (canvas, item)
 
     def _watch(self):
         """Every setting change schedules an automatic save (the official app also applies changes at once)."""
@@ -254,10 +258,11 @@ class App(Pages, ControllerView, Overlays, Editor, DeviceSync, PadInput, tk.Tk):
         body.pack(fill="both", expand=True)
         tk.Misc.tkraise(self.notices, body)
         self.pages = {"home": self._p_home(body), "profiles": self._p_profiles(body), "firmware": self._p_firmware(body),
-                      "picker": self._p_picker(body)}
+                      "picker": self._p_picker(body), "macroname": self._p_macro_name(body),
+                      "macroedit": self._p_macro_edit(body)}
         self.settings = tk.Frame(body, bg=BG)
         self._settings_head(self.settings)
-        builders = {"buttons": self._p_buttons, "sticks": self._p_sticks, "triggers": self._p_triggers,
+        builders = {"buttons": self._p_buttons, "macros": self._p_macros, "sticks": self._p_sticks, "triggers": self._p_triggers,
                     "rumble": self._p_rumble, "gyro": self._p_gyro, "leds": self._p_leds}
         for _title, key in SECTIONS:
             page = tk.Frame(self.settings, bg=BG)

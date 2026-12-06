@@ -49,6 +49,7 @@ class FakeController:
         monkeypatch.setattr(discovery, "find_input_node", lambda usb_dir: self.js_path)
         monkeypatch.setattr(discovery, "find_bt_xinput", lambda: None)     # never the real sysfs
         monkeypatch.setattr(discovery, "find_24g_xinput", lambda: None)
+        monkeypatch.setattr(discovery, "find_rumble_node", lambda usb_dir: None)     # no motors unless a test adds some
         return self
 
     def close(self):
