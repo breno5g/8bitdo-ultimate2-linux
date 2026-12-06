@@ -713,6 +713,7 @@ class Pages:
             self.paint_tab(key)
         if name == "profiles":
             self.paint_slots()
+        self.place_notices()
 
     def select_slot(self, i, gather=True):
         if self.preview_only:
@@ -733,7 +734,7 @@ class Pages:
         self.slot_icon_draw(self.slot_icon, self.slot, self.slot == act, 12, 12, 24)
         self.paint_slots()
         if self.doc is None or act is None or act == self.slot:
-            self.banner.pack_forget()
+            self.show_notice(self.banner, False)
             return
         where = _("no perfil padrão (sem perfil custom)") if act not in (0, 1, 2) else _("no Perfil {}").format(act + 1)
         self.banner_text.configure(text=_("O controle está {}. As mudanças do Perfil {} são salvas, "
@@ -743,4 +744,31 @@ class Pages:
             self.banner_btn.pack(side="right", padx=(int(10 * self.s), 0))
         else:
             self.banner_btn.pack_forget()
-        self.banner.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), before=self.body)
+        self.show_notice(self.banner, True)
+
+    def show_notice(self, notice, on):
+        """Show or hide one of the notices (profile not active, Bluetooth, X/D conflict, DInput)."""
+        if on:
+            notice.pack(fill="x", pady=(0, int(6 * self.s)))
+        else:
+            notice.pack_forget()
+        self.place_notices()
+
+    def place_notices(self):
+        """The notices float, stacked, over free space of the open page: nothing under them moves and the gear, back
+        link and tabs stay in reach."""
+        if not self.notices.pack_slaves():
+            self.notices.place_forget()
+            return
+        if self.page in self.tiles:
+            x, y, w = 230, 88, 830          # under the tabs, right of the current profile
+        elif self.page == "profiles":
+            x, y, w = 90, 420, 900          # under the profile rows
+        else:
+            x, y, w = 90, 6, 926            # between the back link and the gear
+        wrap = round((w - 36) * self.s)                                         # 36: the panels' side padding
+        for text in (self.btinfo_text, self.conflict_text, self.dinput_text):
+            text.configure(wraplength=wrap)
+        btn = self.banner_btn.winfo_reqwidth() + int(10 * self.s) if self.banner_btn.winfo_manager() else 0
+        self.banner_text.configure(wraplength=wrap - btn)
+        self.put(self.notices, x, y, in_=self.body, width=round(w * self.s))

@@ -206,17 +206,17 @@ class DeviceSync:
         def fail(e, msg):
             if isinstance(e, SystemExit) and ("permission" in msg or "cannot switch" in msg):
                 self.set_connected(None)
-                self.dinput_info.pack_forget()
+                self.show_notice(self.dinput_info, False)
                 self.set_status(msg, True)
                 messagebox.showerror(_("Erro"), msg, parent=self)
                 return
             if "over Bluetooth" in msg:
                 self.set_preview_only(False)
-                self.dinput_info.pack_forget()
+                self.show_notice(self.dinput_info, False)
                 self.show_bluetooth()
             elif not self.show_dinput():
                 self.set_connected(None)
-                self.dinput_info.pack_forget()
+                self.show_notice(self.dinput_info, False)
                 self.set_status(_("Controle desligado ou fora de alcance. Ligue-o: ele será lido automaticamente."))
             self.schedule_retry()
 
@@ -251,8 +251,8 @@ class DeviceSync:
             self.refresh_slots()
             self.set_status(_("Configuração lida do controle. As mudanças são salvas automaticamente."))
             self.readonly = False
-            self.btinfo.pack_forget()
-            self.dinput_info.pack_forget()
+            self.show_notice(self.btinfo, False)
+            self.show_notice(self.dinput_info, False)
             if self.preview_only:
                 self.set_preview_only(False)
             self.check_conflict()
@@ -283,10 +283,9 @@ class DeviceSync:
                 self.set_model(models.ULTIMATE2)
             self.info_label.configure(text="")
             self.refresh_slots()
-        self.btinfo.pack_forget()
-        self.conflict.pack_forget()
-        if not self.dinput_info.winfo_manager():
-            self.dinput_info.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), before=self.body)
+        self.show_notice(self.btinfo, False)
+        self.show_notice(self.conflict, False)
+        self.show_notice(self.dinput_info, True)
         self.set_connected((None, self.dinput_battery))
         self.set_status(_("DInput sem fio: apenas teste de entradas."))
         return True
@@ -297,10 +296,7 @@ class DeviceSync:
         which uses the D one: the changes would not apply where the user is testing them."""
         on = bool(self.doc and self.model is models.ULTIMATE_24G and self.doc["gamepad_mode"] == 3
                   and discovery.bluetooth_24g())
-        if on and not self.conflict.winfo_manager():
-            self.conflict.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), before=self.body)
-        elif not on and self.conflict.winfo_manager():
-            self.conflict.pack_forget()
+        self.show_notice(self.conflict, on)
         return on
 
     def keep_d(self, cfg):
@@ -343,8 +339,7 @@ class DeviceSync:
         if bt:
             text += " " + _("Bateria: {}%.").format(bt["capacity"])
         self.btinfo_text.configure(text=text)
-        if not self.btinfo.winfo_manager():
-            self.btinfo.pack(fill="x", padx=int(24 * self.s), pady=(int(10 * self.s), 0), before=self.body)
+        self.show_notice(self.btinfo, True)
         self.set_status(_("Bluetooth: somente leitura."))
 
     # ------------------------------------------------------------ backups

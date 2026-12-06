@@ -25,6 +25,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   while a trigger is held; no press highlights on the settings pages.
 * Fixed: the current profile's name in the header showed nothing when the name was emptied; a redrawn controller kept
   the previous drawing's live overlay.
+* Fixed: the notices (profile not active, Bluetooth read-only, X/D conflict, wireless DInput) pushed every page down;
+  they now float, stacked, over free space of the page, clear of the gear, the back link and the tabs.
 
 ## 0.1.0-beta.8 — 2026-10-22
 

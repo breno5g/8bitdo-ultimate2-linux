@@ -444,6 +444,48 @@ def test_refresh_slots_cases(app):
     assert app.slot == 1 and app.banner.winfo_manager() == ""
 
 
+BT_TEXT = ("Controle conectado pelo Bluetooth, que não permite ler nem gravar a configuração. Mostrando a última "
+           "configuração lida pelo cabo, em 05/12/2026 10:00 (somente leitura); é a que vale no Bluetooth. Para mudar, "
+           "ligue o cabo USB com a chave em D. Bateria: 77%.")
+
+
+@pytest.mark.parametrize("act, extra", [(1, ()), (3, ()), (1, ("conflict",)), (None, ("btinfo",)),
+                                        (None, ("dinput_info",))])       # profile banner with and without its button
+@pytest.mark.parametrize("page", ["home", "profiles", "firmware", "picker", "buttons", "leds"])
+def test_notices_float_clear_of_the_controls(app, page, act, extra):
+    """The notices cover none of the open page's controls (gear, back link, tabs) and push nothing down."""
+    app.deiconify()                                         # geometry is only computed for a mapped window
+    app.show(page)
+    app.btinfo_text.configure(text=BT_TEXT)
+    for name in extra:
+        app.show_notice(getattr(app, name), True)
+    app.active_slot = act
+    app.refresh_slots()
+    app.update()
+    assert app.body.winfo_y() == 0
+
+    def box(w):
+        x, y = w.winfo_rootx(), w.winfo_rooty()
+        return x, y, x + w.winfo_width(), y + w.winfo_height()
+    nx0, ny0, nx1, ny1 = box(app.notices)
+    shown = app.settings if page in app.tiles else app.pages[page]
+    for w in walk(shown):
+        if w["cursor"] == "hand2" and w.winfo_viewable():
+            x0, y0, x1, y1 = box(w)
+            assert x1 <= nx0 or x0 >= nx1 or y1 <= ny0 or y0 >= ny1, w
+
+
+def test_notices_hide_when_none_is_left(app):
+    app.active_slot = 3
+    app.refresh_slots()
+    app.show_notice(app.conflict, True)
+    assert app.notices.winfo_manager() == "place"
+    app.show_notice(app.conflict, False)
+    app.active_slot = app.slot
+    app.refresh_slots()
+    assert app.notices.winfo_manager() == ""
+
+
 @pytest.mark.parametrize("key", [k for _t, k in catalog.SECTIONS])
 def test_every_settings_page_shows_under_the_header(app, key):
     app.show(key)

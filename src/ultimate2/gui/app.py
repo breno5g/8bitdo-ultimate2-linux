@@ -217,31 +217,30 @@ class App(Pages, ControllerView, Overlays, Editor, DeviceSync, PadInput, tk.Tk):
 
     def _build(self):
         s = self.s
-        self.banner, banner_in = panel(self, s, fill=TILE, pady=7)
-        self.banner_text = tk.Label(banner_in, bg=TILE, fg=WARN, font=theme.font(9), anchor="w", justify="left",
-                                    wraplength=int(860 * s))
+        self.notices = tk.Frame(self, bg=BG)              # the notices, stacked over the open page (place_notices)
+        self.banner, banner_in = panel(self.notices, s, fill=TILE, pady=7)
+        self.banner_text = tk.Label(banner_in, bg=TILE, fg=WARN, font=theme.font(9), anchor="w", justify="left")
         self.banner_text.pack(side="left", fill="x", expand=True)
         self.banner_btn = self.button(banner_in, _("Editar o perfil ativo"), lambda: self.select_slot(self.active_slot))
         # Ultimate 2.4G on Bluetooth only: no config channel; shows the copy kept from the last cable read
-        self.btinfo, btinfo_in = panel(self, s, fill=TILE, pady=10)
-        self.btinfo_text = tk.Label(btinfo_in, bg=TILE, fg=WARN, font=theme.font(9), anchor="w", justify="left",
-                                    wraplength=int(900 * s))
+        self.btinfo, btinfo_in = panel(self.notices, s, fill=TILE, pady=10)
+        self.btinfo_text = tk.Label(btinfo_in, bg=TILE, fg=WARN, font=theme.font(9), anchor="w", justify="left")
         self.btinfo_text.pack(side="left", fill="x", expand=True)
         # Ultimate 2.4G: editing the X configuration (receiver) while the pad plays on Bluetooth (D configuration)
-        self.conflict, conflict_in = panel(self, s, fill="#3a1d1d", pady=10)
-        tk.Label(conflict_in, text=_("Atenção: o controle está conectado pelo Bluetooth, mas você está editando a "
+        self.conflict, conflict_in = panel(self.notices, s, fill="#3a1d1d", pady=10)
+        self.conflict_text = tk.Label(conflict_in, text=_("Atenção: o controle está conectado pelo Bluetooth, mas você está editando a "
                                      "configuração do modo X (receptor). O Bluetooth usa a configuração do modo D, então "
                                      "estas mudanças NÃO valem nele. Para editar o que vale no Bluetooth, desconecte o "
                                      "receptor e ligue o cabo USB com a chave em D."),
-                 bg="#3a1d1d", fg=DANGER, font=theme.font(9, "bold"), anchor="w", justify="left",
-                 wraplength=int(900 * s)).pack(side="left", fill="x", expand=True)
-        self.dinput_info, dinput_in = panel(self, s, fill=TILE, pady=10)
+                                      bg="#3a1d1d", fg=DANGER, font=theme.font(9, "bold"), anchor="w", justify="left")
+        self.conflict_text.pack(side="left", fill="x", expand=True)
+        self.dinput_info, dinput_in = panel(self.notices, s, fill=TILE, pady=10)
         reconnect = _("Para editar as configurações, volte ao XInput: desligue o controle e ligue-o só com Home, sem "
                       "segurar A, B, X ou Y. Ou conecte o cabo USB.")
-        tk.Label(dinput_in, text=_("O modo DInput sem fio permite testar os botões e analógicos, mas não permite ler "
-                                   "nem gravar a configuração.") + " " + reconnect,
-                 bg=TILE, fg=WARN, font=theme.font(9), anchor="w", justify="left",
-                 wraplength=int(900 * s)).pack(side="left", fill="x", expand=True)
+        self.dinput_text = tk.Label(dinput_in, text=_("O modo DInput sem fio permite testar os botões e analógicos, mas "
+                                                      "não permite ler nem gravar a configuração.") + " " + reconnect,
+                                    bg=TILE, fg=WARN, font=theme.font(9), anchor="w", justify="left")
+        self.dinput_text.pack(side="left", fill="x", expand=True)
 
         foot = tk.Frame(self, bg=BG)                       # status line (errors, progress) and Reload
         foot.pack(side="bottom", fill="x", padx=int(60 * s), pady=(0, int(8 * s)))
@@ -251,8 +250,9 @@ class App(Pages, ControllerView, Overlays, Editor, DeviceSync, PadInput, tk.Tk):
         self.status = tk.Label(foot, text="", bg=BG, fg=MUTED, anchor="w", font=theme.font(9))
         self.status.pack(side="left", fill="x", expand=True)
 
-        body = self.body = tk.Frame(self, bg=BG)          # status banners are packed right above it
+        body = self.body = tk.Frame(self, bg=BG)
         body.pack(fill="both", expand=True)
+        tk.Misc.tkraise(self.notices, body)
         self.pages = {"home": self._p_home(body), "profiles": self._p_profiles(body), "firmware": self._p_firmware(body),
                       "picker": self._p_picker(body)}
         self.settings = tk.Frame(body, bg=BG)
