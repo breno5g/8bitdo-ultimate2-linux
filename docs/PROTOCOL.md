@@ -129,7 +129,8 @@ released. L4 `Up+Right` with R4 `Down+Left` held together read as a centred d-pa
 directions, so whether the firmware sends all four is not visible there), broken by flashes of one diagonal alone,
 mostly under 0.1 s (12 in 15 s, nearly all `Up+Right`). Not the buttons' contacts: L4 `Up` with R4 `Left` held
 the same way read `Up+Left` steadily for 10 s. Since xpad only turns each report into the hat, the reports themselves
-flicker when two extras send opposite directions. A macro bound to an extra replaces its
+flicker when two extras send opposite directions. One combo with both does not flicker: R4 `A+Up+Down` and L4
+`B+Left+Right`, held 5 s each, sent their A / B with the d-pad centred throughout. A macro bound to an extra replaces its
 mapping, a combo included: PR `A+B` with a macro on PR played only the macro, held or tapped.
 
 `0` means disabled. Stick directions: RS Up/Down/Left/Right = `0x08000001/02/04/08`, LS = `0x08000010/20/40/80`.
