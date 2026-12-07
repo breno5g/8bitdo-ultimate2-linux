@@ -59,3 +59,12 @@ NOT_OFFERED = {"ultimate2": {f"{s}_{d}" for s in ("LS", "RS") for d in ("Up", "D
 
 PICKER_ORDER = {key: picker_order([n for n in names if n not in NOT_OFFERED.get(key, ())])
                 for key, names in KEY_NAMES_FOR.items()}
+
+# buttons the interface lets combine several functions, per model (empty: that model has no combo option)
+COMBO_BUTTONS = {"ultimate2": ("P1", "P2", "P3", "P4")}
+
+
+def is_combo(model_key, value):
+    """A stored combo ("A+B") of a model whose record uses the Ultimate 2 key codes: kept as it is."""
+    parts = str(value).split("+")
+    return model_key != "ultimate_24g" and len(parts) > 1 and all(x in config.COMBO_KEYS for x in parts)
