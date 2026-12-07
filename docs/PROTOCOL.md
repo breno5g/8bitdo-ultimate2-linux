@@ -119,8 +119,18 @@ they have no code of their own: they report the function they are mapped to.
 | `0x100` | Down | `0x20000` | Home | `0x080000xx` | stick directions (the Ultimate 2 ignores them: tested, 2026-12-06) |
 
 The face, shoulder, stick-click, Select/Start and d-pad codes are single bits, so this tool writes several outputs
-as their OR (`A+B` = `0x3000`). Confirmed on a real Ultimate 2
-(firmware 1.08, over the 2.4G receiver): PR set to `A+B` presses both. Other combinations have not been tried.
+as their OR (`A+B` = `0x3000`). Confirmed on a real Ultimate 2 over the 2.4G receiver: PR set to `A+B` presses
+both (controller firmware 1.08); with firmware 1.10 (receiver 1.06), PR `A+B`, PL `X+Y+LB`, L4 `Up+Right` and R4
+`RT+L3` each sent all their outputs at once, the trigger at its full value (XInput, read on `js0`, 2026-12-06).
+Combos on the face buttons, shoulders and sticks were not tried. Same setup, other cases: two extras held together
+send the OR of their outputs (PR `A+B` with PL `B+X`: `A+B+X`), and releasing one keeps what the other still holds
+(B stayed pressed); a front button that a held combo also sends (A under PR `A+B`) stays pressed when the extra is
+released. L4 `Up+Right` with R4 `Down+Left` held together read as a centred d-pad on `js0` (xpad cancels opposite
+directions, so whether the firmware sends all four is not visible there), broken by flashes of one diagonal alone,
+mostly under 0.1 s (12 in 15 s, nearly all `Up+Right`). Not the buttons' contacts: L4 `Up` with R4 `Left` held
+the same way read `Up+Left` steadily for 10 s. Since xpad only turns each report into the hat, the reports themselves
+flicker when two extras send opposite directions. A macro bound to an extra replaces its
+mapping, a combo included: PR `A+B` with a macro on PR played only the macro, held or tapped.
 
 `0` means disabled. Stick directions: RS Up/Down/Left/Right = `0x08000001/02/04/08`, LS = `0x08000010/20/40/80`.
 

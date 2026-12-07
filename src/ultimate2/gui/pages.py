@@ -6,11 +6,11 @@ import copy
 import tkinter as tk
 import webbrowser
 
-from .. import macros
+from .. import config, macros
 from . import i18n, theme
-from .catalog import GYRO_KEYS, OFFICIAL_ORDER, PICKER_ORDER, SECTIONS
+from .catalog import COMBO_BUTTONS, GYRO_KEYS, OFFICIAL_ORDER, PICKER_ORDER, SECTIONS
 from .drawing import rounded, smooth_image
-from .geometry import BACK_ROOM, CALLOUT_ROOM, HEIGHT, WIDTH
+from .geometry import BACK_ROOM, HEIGHT, MAP_ROOM, WIDTH
 from .i18n import LANGS, _
 from .theme import ACCENT, ACCENT_DEEP, BG, FG, LINE, MUTED, SKINS, SUBTLE, TILE_HI
 from .widgets import Dropdown, Pill, Popup, RangeSlider, ScrollColumn, Slider, Toggle, field
@@ -506,9 +506,9 @@ class Pages:
 
     def _p_buttons(self, p):
         s = self.s
-        self.map_canvas = self.picture_at(p, "front", "map", MAP_ZOOM, 300, 226, PAGE_TOP, CALLOUT_ROOM)
+        self.map_canvas = self.picture_at(p, "front", "map", MAP_ZOOM, 300, 226, PAGE_TOP, MAP_ROOM)
         self.map_items = self.ctrl[self.map_canvas][0]
-        self.map_back = self.picture_at(p, "back", "back", MAP_ZOOM, 300, 227, PAGE_TOP, CALLOUT_ROOM)
+        self.map_back = self.picture_at(p, "back", "back", MAP_ZOOM, 300, 227, PAGE_TOP, MAP_ROOM)
         self.map_places = {c: {k: c.place_info()[k] for k in ("x", "y")} for c in (self.map_canvas, self.map_back)}
         self.view_btns = {}
         self.view_row = tk.Frame(p, bg=BG, width=int(240 * s), height=int(34 * s))
@@ -560,27 +560,40 @@ class Pages:
                           font=theme.px(18, "bold" if on else "normal"))
 
     def _p_picker(self, parent):
-        """Function picker of a button (the official app's page of glyphs)."""
+        """Function picker of a button (the official app's page of glyphs). L4, R4, PL and PR of an Ultimate 2 also
+        get a switch that makes them press several functions at once (upstream PR #24): marked in the accent colour,
+        joined by "+" under the grid and written by OK."""
         page = tk.Frame(parent, bg=BG)
         self.back_link(page, _("Voltar"), lambda: self.show("buttons"))
         self.map_choice = tk.StringVar()
         self.map_choice.trace_add("write", lambda *_: self.v["keys"][self.sel_btn].get() != self.map_choice.get()
                                   and self.v["keys"][self.sel_btn].set(self.map_choice.get()))
+        self.map_combo, self.combo_pick = tk.BooleanVar(), set()      # the switch; the functions marked so far
+        self.combo_row = tk.Frame(page, bg=BG)                        # placed only for buttons that can combine
+        tk.Label(self.combo_row, text=_("Apertar vários ao mesmo tempo"), bg=BG, fg=MUTED,
+                 font=theme.px(19)).pack(side="left", padx=(0, int(16 * self.s)))
+        Toggle(self.combo_row, self.map_combo, self.s).pack(side="left")
+        self.combo_show = tk.Canvas(page, width=int(500 * self.s), height=int(40 * self.s), bg=BG, highlightthickness=0)
+        self.combo_ok = self.dialog_pill(page, _("OK"), self.combo_done, 130, 40, theme.BTN_OFF, theme.BTN_OFF_FG)
+        self.combo_cancel = self.dialog_pill(page, _("Cancelar"), lambda: self.show("buttons"), 130, 40, theme.BTN_OFF,
+                                             theme.DIALOG_FG)
         self.map_chips = (self.put(tk.Frame(page, bg=BG), 327, 217), None)
         self.more_link = tk.Label(page, bg=BG, fg=MUTED, font=theme.px(14), cursor="hand2")
         self.more_link.bind("<Button-1>", lambda e: self.build_map_chips(not self.picker_all))
         self.build_map_chips()
+        self.map_combo.trace_add("write", lambda *_: self.combo_switched())
         return page
 
     def glyph_grid(self, parent, var, functions, cols, after):
         """The function picker's grid: the official glyph of each function (white on hover) with a dot under the
-        current one; a click sets ``var`` and runs ``after()``. Returns the trace, so the grid can be rebuilt."""
+        current one; a click picks it (:meth:`picker_click`) and runs ``after()`` unless the switch is on. Returns
+        the trace, so the grid can be rebuilt."""
         s = self.s
         cells = []
         for i, fn in enumerate(functions):
             c = tk.Canvas(parent, width=int(76 * s), height=int(76 * s), bg=BG, highlightthickness=0, cursor="hand2")
             c.grid(row=i // cols, column=i % cols)
-            c.bind("<Button-1>", lambda e, fn=fn: (var.set(fn), after()))
+            c.bind("<Button-1>", lambda e, fn=fn: self.picker_click(fn, after))
             c.bind("<Enter>", lambda e, c=c, fn=fn: self.paint_glyph(c, fn, var, True))
             c.bind("<Leave>", lambda e, c=c, fn=fn: self.paint_glyph(c, fn, var, False))
             cells.append((c, fn))
@@ -588,52 +601,116 @@ class Pages:
         def paint(*_):
             for c, fn in cells:
                 self.paint_glyph(c, fn, var, False)
+        self.paint_cells = paint
         trace = var.trace_add("write", paint)
         paint()
         return trace
 
     def paint_glyph(self, c, fn, var, hover):
         """One cell of the picker: the official picker glyph (its own set, all 56 px tall) and, under the current
-        function, a white dot."""
-        s = self.s
+        function (each of a combo's), a white dot. With the switch on, the marked functions are the accent glyphs
+        with an accent dot, and those that cannot be combined are dimmed and ignore the pointer."""
+        s, multi = self.s, self.map_combo.get()
+        off = multi and fn not in config.COMBO_KEYS
+        marked = fn in self.combo_pick if multi else fn in var.get().split("+")
         c.delete("all")
-        img = self.image(f"pick-{fn}-{'enter' if hover else 'normal'}", 56)
+        c.configure(cursor="" if off else "hand2")
+        if multi and marked:
+            img = self.image(f"glyph-{fn}-selection", 56)
+        else:                                          # dimmed: the glyph's grey over BG comes out at BTN_OFF_FG
+            img = self.image(f"pick-{fn}-{'enter' if hover and not off else 'normal'}", 56, .53 if off else 1.0)
         if img is not None:
             c.create_image(38 * s, 38 * s, image=img)
         else:
-            c.create_text(38 * s, 38 * s, text=self.glyph(fn), fill=FG if hover else theme.GLYPH,
-                          font=theme.px(20, "bold"))
-        if var.get() == fn:                         # the current function
-            d = 4 * s
-            dot = smooth_image(self, ("dot", d, FG), d, d, lambda dr, k: dr.ellipse((0, 0, d * k - 1, d * k - 1), fill=FG))
+            fill = ACCENT if multi and marked else theme.BTN_OFF_FG if off else FG if hover else theme.GLYPH
+            c.create_text(38 * s, 38 * s, text=self.glyph(fn), fill=fill, font=theme.px(20, "bold"))
+        if marked:
+            d, ink = 4 * s, ACCENT if multi else FG
+            dot = smooth_image(self, ("dot", d, ink), d, d,
+                               lambda dr, k: dr.ellipse((0, 0, d * k - 1, d * k - 1), fill=ink))
             if dot is not None:
                 c.create_image(37.5 * s, 55.5 * s, image=dot)
             else:
-                c.create_oval(35.5 * s, 54.5 * s, 39.5 * s, 58.5 * s, fill=FG, outline="")
+                c.create_oval(35.5 * s, 54.5 * s, 39.5 * s, 58.5 * s, fill=ink, outline="")
+
+    def can_combine(self):
+        return self.sel_btn in COMBO_BUTTONS.get(self.model.key, ())
 
     def open_picker(self, name):
         self.select_button(name)
-        self.build_map_chips(self.map_choice.get() not in OFFICIAL_ORDER)     # its function is one of the others
+        if self.can_combine():
+            self.put(self.combo_row, 540, 182, "center")
+        else:
+            self.combo_row.place_forget()
+        self.map_combo.set(self.can_combine() and "+" in self.map_choice.get())    # rebuilds the grid
         self.show("picker")
+
+    def combo_switched(self):
+        """The switch moved: the marks start again from the button's function, and the grid is rebuilt."""
+        parts = self.map_choice.get().split("+")
+        self.combo_pick = {fn for fn in parts if fn in config.COMBO_KEYS}
+        self.build_map_chips(not set(parts) <= set(OFFICIAL_ORDER))       # its function is one of the others
+
+    def picker_click(self, fn, after):
+        """A glyph clicked: with the switch on it is marked or unmarked (those that cannot be combined do nothing);
+        otherwise it becomes the button's function and ``after()`` runs."""
+        if not self.map_combo.get():
+            self.map_choice.set(fn)
+            after()
+        elif fn in config.COMBO_KEYS:
+            self.combo_pick ^= {fn}
+            self.paint_cells()
+            self.paint_combo()
+
+    def paint_combo(self):
+        """Under the grid with the switch on: the marked functions joined by "+" (in the protocol's order, not the
+        clicks': the controller stores a bit mask), or a hint while none is; OK is blue only with one or more."""
+        c, s = self.combo_show, self.s
+        c.delete("all")
+        marked = [fn for fn in config.COMBO_KEYS if fn in self.combo_pick]
+        if marked:
+            self.glyph_row(c, 250 * s, 20 * s, marked, 45, "selection", "center")
+        else:
+            c.create_text(250 * s, 20 * s, text=_("Escolha as funções que o botão vai apertar juntas"), fill=MUTED,
+                          font=theme.px(16))
+        ok = self.combo_ok
+        ok.hover, ok.hover_fg = ("#33799b", FG) if marked else (theme.BTN_OFF, None)
+        ok.set(fill=ACCENT_DEEP if marked else theme.BTN_OFF, fg=FG if marked else theme.BTN_OFF_FG)
+
+    def combo_done(self):
+        """OK: the marked functions become the button's (one alone is a plain mapping); nothing marked: no-op."""
+        marked = [fn for fn in config.COMBO_KEYS if fn in self.combo_pick]
+        if marked:
+            self.map_choice.set("+".join(marked))
+            self.show("buttons")
 
     def build_map_chips(self, everything=False):
         """The functions the connected controller can assign: the official app's, then, on request, the others this
-        app offers (rebuilt when another model is read)."""
+        app offers (rebuilt when another model is read). With the switch on only the official ones show, the
+        others being single functions, and the marked ones, OK and Cancel take the link's place."""
         holder, trace = self.map_chips
         if trace:
             self.map_choice.trace_remove("write", trace)
         for w in holder.winfo_children():
             w.destroy()
+        multi = self.map_combo.get()
         order = PICKER_ORDER[self.model.key]
         others = [fn for fn in order if fn not in OFFICIAL_ORDER]
-        self.picker_all = everything and bool(others)
+        self.picker_all = everything and bool(others) and not multi
         shown = self.picker_shown = order if self.picker_all else [fn for fn in order if fn in OFFICIAL_ORDER]
         self.map_chips = (holder, self.glyph_grid(holder, self.map_choice, shown, 6, after=lambda: self.show("buttons")))
-        if others:
+        if others and not multi:
             self.more_link.configure(text=_("Menos funções") if self.picker_all else _("Mais funções"))
             self.put(self.more_link, 540, 217 + 76 * -(-len(shown) // 6) + 24, "center")
         else:
             self.more_link.place_forget()
+        for w, x, y in ((self.combo_show, 540, 469), (self.combo_ok, 463, 538), (self.combo_cancel, 621, 538)):
+            if multi:
+                self.put(w, x, y, "center")
+            else:
+                w.place_forget()
+        if multi:
+            self.paint_combo()
 
     def _p_sticks(self, p):
         col = self.column(p, 576)

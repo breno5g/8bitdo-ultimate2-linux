@@ -247,6 +247,76 @@ def test_picker_without_other_functions_has_no_link(eapp, monkeypatch):
     assert not eapp.picker_all and not placed(eapp.more_link)
 
 
+def dot_ink(cell):
+    """Colour of the dot under a picker glyph (an antialiased picture), or None."""
+    dots = [i for i in cell.find_all() if cell.type(i) == "image"]
+    return smooth_key(cell, dots[0])[2] if dots else None
+
+
+def test_extras_press_several_functions_at_once(eapp):
+    """L4/R4/PL/PR of an Ultimate 2: the switch marks functions, OK writes them joined by "+" (upstream PR #24)."""
+    eapp.v["keys"]["P1"].set("A")
+    eapp.open_picker("P1")
+    assert placed(eapp.combo_row) and not eapp.map_combo.get() and not placed(eapp.combo_ok)
+    widgets_ = [w for w in eapp.combo_row.winfo_children() if isinstance(w, widgets.Toggle)]
+    click(eapp, widgets_[0])                                     # the switch
+    assert eapp.map_combo.get() and eapp.combo_pick == {"A"} and not eapp.picker_all
+    assert placed(eapp.combo_ok) and placed(eapp.combo_cancel) and not placed(eapp.more_link)
+    a = picker_cell(eapp, "A")
+    assert a.itemcget(a.find_all()[0], "fill") == theme.ACCENT and dot_ink(a) == theme.ACCENT
+    click(eapp, picker_cell(eapp, "RB"))
+    click(eapp, picker_cell(eapp, "B"))
+    assert eapp.combo_pick == {"A", "B", "RB"} and eapp.page == "picker"            # marking stays on the page
+    assert texts(eapp.combo_show) == ["A", "+", "B", "+", "RB"]       # the protocol's order, not the clicks'
+    home = picker_cell(eapp, "♥")                                     # Home cannot be combined: dimmed, ignored
+    click(eapp, home, "<Enter>")
+    assert home.itemcget(home.find_all()[0], "fill") == theme.BTN_OFF_FG and home.cget("cursor") == ""
+    click(eapp, home)
+    assert eapp.combo_pick == {"A", "B", "RB"}
+    assert eapp.combo_ok.fill == theme.ACCENT_DEEP
+    click(eapp, eapp.combo_ok)
+    assert eapp.v["keys"]["P1"].get() == "A+B+RB" and eapp.page == "buttons"
+    eapp.open_picker("P1")                                       # a combo opens with the switch on
+    assert eapp.map_combo.get() and eapp.combo_pick == {"A", "B", "RB"}
+    eapp.v["keys"]["P1"].set("A")
+
+
+def test_combo_switch_off_cancel_and_nothing_marked(eapp):
+    eapp.v["keys"]["P3"].set("X+Y")
+    eapp.open_picker("P3")
+    click(eapp, picker_cell(eapp, "X"))
+    click(eapp, picker_cell(eapp, "Y"))
+    assert not eapp.combo_pick and texts(eapp.combo_show) == ["Escolha as funções que o botão vai apertar juntas"]
+    assert eapp.combo_ok.fill == theme.BTN_OFF and eapp.combo_ok.fg == theme.BTN_OFF_FG
+    click(eapp, eapp.combo_ok)                                   # nothing marked: OK does nothing
+    assert eapp.page == "picker" and eapp.v["keys"]["P3"].get() == "X+Y"
+    eapp.map_combo.set(False)                                    # off: the marks are dropped, one function per click
+    assert eapp.combo_pick == {"X", "Y"} and not placed(eapp.combo_ok) and placed(eapp.more_link)
+    assert dot_ink(picker_cell(eapp, "X")) == dot_ink(picker_cell(eapp, "Y")) == theme.FG     # each of the combo's
+    eapp.map_combo.set(True)
+    click(eapp, picker_cell(eapp, "B"))
+    click(eapp, eapp.combo_cancel)
+    assert eapp.page == "buttons" and eapp.v["keys"]["P3"].get() == "X+Y"
+    eapp.open_picker("A")                                        # the face buttons have no switch
+    assert not placed(eapp.combo_row) and not eapp.map_combo.get()
+    eapp.v["keys"]["P3"].set("None")
+
+
+def test_combo_picker_with_the_official_glyphs(oapp):
+    """Marked: the accent glyph; cannot be combined: the picker glyph dimmed; under the grid the glyphs' ink."""
+    a = oapp
+    a.v["keys"]["P2"].set("None")
+    a.open_picker("P2")
+    a.map_combo.set(True)
+    a.picker_click("A", None)
+    cell = a.map_chips[0].winfo_children()[a.picker_shown.index("A")]
+    assert cell.itemcget(cell.find_all()[0], "image") == str(a.image("glyph-A-selection", 56))
+    home = a.map_chips[0].winfo_children()[a.picker_shown.index("Home")]
+    assert home.itemcget(home.find_all()[0], "image") == str(a.image("pick-Home-normal", 56, .53))
+    c = a.combo_show
+    assert [c.itemcget(i, "image") for i in c.find_all()] == [str(a.image("glyph-A-selection", 45, ink=True))]
+
+
 def test_map_choice_sets_selected_key(eapp):
     eapp.select_button("B")
     eapp.map_choice.set("RT")

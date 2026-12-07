@@ -4,6 +4,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+* Button combos (from upstream PR #24): L4, R4, PL and PR of an Ultimate 2 can press several buttons at once.
+  The function picker gets a **Press several at once** switch (the marked functions in blue, the combination under
+  the grid, OK / Cancel) and the Mapping labels show up to three functions and a +N chip; `"A+B"` in `u2ctl
+  dump`/`apply`. A stored combo is no longer replaced by the default when `u2gui` saves.
 * `u2gui` redesigned after *8BitDo Ultimate Software V2*, from screenshots of the running app: its palette and its
   flow, home (controller, **Profiles**, **Firmware**) → **Profiles** (the three slots, with a ••• menu to rename,
   turn on/off or restore one; backup) → the settings of a profile, with the tabs **Mapping, Sticks, Triggers,

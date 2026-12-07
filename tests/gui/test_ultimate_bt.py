@@ -227,3 +227,13 @@ def test_poll_failure_rereads_and_waits_for_it(btapp, monkeypatch):
 
 def mapped_badge_ok(a):
     return bool(a.fw_label.cget("text"))
+
+
+def test_a_stored_combo_has_no_switch_but_shows_its_functions(btapp):
+    """The Ultimate Bluetooth keeps a combo it already has (upstream PR #24) but offers no switch to make one."""
+    btapp.v["keys"]["P1"].set("A+B")
+    btapp.open_picker("P1")
+    assert btapp.combo_row.winfo_manager() == "" and not btapp.map_combo.get()
+    marked = [c for c in btapp.map_chips[0].winfo_children() if any(c.type(i) == "image" for i in c.find_all())]
+    assert sorted(c.itemcget(c.find_all()[0], "text") for c in marked) == ["A", "B"]      # a dot under each
+    btapp.show("buttons")

@@ -1,6 +1,7 @@
 """Mixin: the controller picture (official render or vector drawing), LED rings, the Buttons page callouts, the
 per-frame animation and the section icons."""
 import time
+import tkinter.font as tkfont
 
 from . import theme
 from .catalog import DISPLAY, GLYPHS
@@ -63,14 +64,14 @@ class ControllerView:
             self.vibration_overlay(c)
         return parts
 
-    def image(self, key, h, opacity=1.0, trim=False):
+    def image(self, key, h, opacity=1.0, trim=False, ink=False):
         """Official icon ``key`` (:mod:`ultimate2.gui.official`) ``h`` logical pixels tall, its proportions kept,
         drawn at ``opacity`` (PhotoImage, cached), or None when the official app or Pillow is missing. ``trim`` drops
-        the picture's transparent margin first."""
+        the picture's transparent margin first; ``ink`` drops it after sizing the whole picture (its scale kept)."""
         path = self.pictures.get(key)
         if path is None:
             return None
-        if (key, h, opacity, trim) not in self._photos:
+        if (key, h, opacity, trim, ink) not in self._photos:
             try:
                 from PIL import Image, ImageTk
                 im = Image.open(path).convert("RGBA")
@@ -80,10 +81,12 @@ class ControllerView:
                 im = im.crop(im.getchannel("A").getbbox())
             px = max(1, round(h * self.s))
             im = im.resize((max(1, round(im.width * px / im.height)), px), Image.LANCZOS)
+            if ink:
+                im = im.crop(im.getchannel("A").getbbox())
             if opacity < 1:
                 im.putalpha(im.getchannel("A").point(lambda a: round(a * opacity)))
-            self._photos[(key, h, opacity, trim)] = ImageTk.PhotoImage(im, master=self)
-        return self._photos[(key, h, opacity, trim)]
+            self._photos[(key, h, opacity, trim, ink)] = ImageTk.PhotoImage(im, master=self)
+        return self._photos[(key, h, opacity, trim, ink)]
 
     def glyph_image(self, fn, state, h):
         """The official glyph of function ``fn`` in ``state`` (normal, enter or selection), or None."""
@@ -402,7 +405,9 @@ class ControllerView:
                 c.tag_bind(tag, "<Button-1>", lambda e, b=b: (self.flash(b), self.open_picker(b)))
             c.tag_bind(tag, "<Enter>", lambda e, b=b, st=store: self.hover_label(b, True, st))
             c.tag_bind(tag, "<Leave>", lambda e, b=b, st=store: self.hover_label(b, False, st))
-            store[b] = dict(canvas=c, text=text, icon=icon, line=line, box=box, sel=sel, hover=False, size=37 * zoom)
+            # side: where a combo's row grows, away from the leader ("e": the label is left of the picture)
+            store[b] = dict(canvas=c, text=text, icon=icon, line=line, box=box, sel=sel, hover=False, size=37 * zoom,
+                            xy=(x, y), box0=c.coords(box), side="e" if points[0][0] > x else "w")
         if c.find_withtag("photo"):
             c.tag_raise("callout", "photo")          # leaders over the render, under the parts
 
@@ -422,8 +427,9 @@ class ControllerView:
             for b, it in store.items():
                 c = it["canvas"]
                 c.itemconfigure(it["sel"], outline=FG if macro and b == self.macro_key else "")
-                x0, y0, x1, y1 = c.coords(it["box"])
-                x, y = (x0 + x1) / 2, (y0 + y1) / 2
+                x, y = it["xy"]
+                c.delete(f"combo:{b}")                      # a combo drawn before, and its wider box
+                c.coords(it["box"], *it["box0"])
                 if b in used:                               # M1 sits a little lower than a glyph, like the official
                     c.itemconfigure(it["icon"], state="hidden")
                     c.itemconfigure(it["text"], text=f"M{numbers[used[b][1]]}", fill=ACCENT,
@@ -434,18 +440,70 @@ class ControllerView:
                 c.itemconfigure(it["line"], fill=theme.LEADER)
                 c.itemconfigure(it["text"], font=theme.font(13, "bold"))
                 c.coords(it["text"], x, y)
-                self.paint_label(b, it, macro and b == self.macro_key)
+                self.paint_label(b, it, macro and b == self.macro_key, most=1 if macro else 3)
 
-    def paint_label(self, b, it, chosen=False):
-        """Label ``b``: its function's official glyph (white while hovered or ``chosen``), else its short name."""
+    def paint_label(self, b, it, chosen=False, most=3):
+        """Label ``b``: its function's official glyph (white while hovered or ``chosen``), else its short name; a
+        combo shows its first ``most`` functions joined by "+" and a +N chip for the rest, growing away from the
+        leader (the label's box widens with it, so all of it opens the picker). The Macros tab passes 1: its labels
+        sit close to the window's edge."""
         fn, c = self.v["keys"][b].get(), it["canvas"]
-        img = self.glyph_image(fn, "enter" if chosen or it["hover"] else "normal", it["size"])
+        state = "enter" if chosen or it["hover"] else "normal"
+        if "+" in fn:
+            parts, (x, y), k = fn.split("+"), it["xy"], it["size"] / 37 * self.s
+            c.itemconfigure(it["icon"], state="hidden")
+            c.itemconfigure(it["text"], text="")
+            edge = x + 12 * k if it["side"] == "e" else x - 12 * k      # about where a lone glyph's ink ends
+            x0, x1 = self.glyph_row(c, edge, y, parts[:most], it["size"], state, it["side"], len(parts) - most,
+                                    tags=(f"co:{b}", "callout", f"combo:{b}"))
+            c.coords(it["box"], x0, it["box0"][1], x1, it["box0"][3])
+            return
+        img = self.glyph_image(fn, state, it["size"])
         if img is not None:
             c.itemconfigure(it["icon"], image=img, state="normal")
             c.itemconfigure(it["text"], text="")
         else:
             c.itemconfigure(it["icon"], state="hidden")
             c.itemconfigure(it["text"], text=self.glyph(fn), fill=FG if it["hover"] or chosen else theme.GLYPH)
+
+    def glyph_row(self, c, x, y, fns, h, state, anchor, extra=0, tags=()):
+        """The official glyphs of ``fns`` (their ``h`` px frame, so their scale is kept; their short names without
+        the official app) in a row on ``c``, each as wide as its ink and joined by "+", then a "+N" chip when
+        ``extra`` > 0. ``anchor``: "w", "e" or "center" on ``(x, y)``. Returns the row's left and right ends."""
+        colour = {"normal": theme.GLYPH, "enter": FG, "selection": ACCENT}[state]
+        plus, chip, name = theme.px(round(h * .35), "bold"), theme.px(round(h * .27), "bold"), theme.font(13, "bold")
+        gap, ch = .17 * h * self.s, .45 * h * self.s           # around "+"; the chip's height
+
+        def width(text, font):
+            return tkfont.Font(root=c, font=font).measure(text)
+        pieces = []                                            # (kind, value, width)
+        for i, fn in enumerate(fns):
+            if i:
+                pieces.append(("plus", "+", width("+", plus) + 2 * gap))
+            img, label = self.image(f"glyph-{fn}-{state}", h, ink=True), self.glyph(fn)
+            pieces.append(("img", img, img.width()) if img is not None else ("name", label, width(label, name)))
+        if extra > 0:
+            pieces.append(("chip", f"+{extra}", width(f"+{extra}", chip) + ch + gap))
+        left = x - {"w": 0, "e": 1, "center": .5}[anchor] * sum(w for *_k, w in pieces)
+        at = left
+        for kind, value, w in pieces:
+            if kind == "img":
+                c.create_image(at + w / 2, y, image=value, tags=tags)
+            elif kind == "chip":                               # a TILE pill after a gap, its count in SUBTLE
+                x0, x1 = at + gap, at + w
+                pill = smooth_image(self, ("chip", x1 - x0, ch), x1 - x0, ch,
+                                    lambda d, k: d.rounded_rectangle((0, 0, (x1 - x0) * k - 1, ch * k - 1), ch * k / 2,
+                                                                     fill=theme.TILE))
+                if pill is not None:
+                    c.create_image(x0, y - ch / 2, image=pill, anchor="nw", tags=tags)
+                else:
+                    rounded(c, x0, y - ch / 2, x1, y + ch / 2, ch / 2, fill=theme.TILE, outline="", tags=tags)
+                c.create_text((x0 + x1) / 2, y, text=value, fill=theme.SUBTLE, font=chip, tags=tags)
+            else:
+                c.create_text(at + w / 2, y, text=value, fill=theme.GLYPH if kind == "plus" else colour,
+                              font=plus if kind == "plus" else name, tags=tags)
+            at += w
+        return left, at
 
     def disk(self, r, rim=False):
         """Translucent, antialiased disk of radius ``r`` pixels; ``rim`` adds the official app's white edge (Pillow is
@@ -553,7 +611,7 @@ class ControllerView:
             fn = self.v["keys"][name].get() if name in DISPLAY and not self.preview_only else name
             level = self.trigger_level(fn)
             photo = p.get("photo") and not p["base"][0]
-            if name in self.pad_down or fn in self.pad_down:
+            if name in self.pad_down or set(fn.split("+")) <= self.pad_down:     # a combo: all its functions
                 st = ("" if photo else ACCENT, ACCENT, BG)
             elif level and level > .02:
                 st = ("" if photo else mix(p["base"][0], ACCENT, level), ACCENT, p["base"][2])

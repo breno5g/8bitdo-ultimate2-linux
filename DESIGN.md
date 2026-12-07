@@ -57,7 +57,9 @@ shapes), plain canvas shapes without it.
 * **Settings of a profile**: back link to Profiles, a tab bar of icon + label items (selected: accent icon, label and
   underline), the current profile under it; the page has the settings column on the left and the controller on the
   right. Mapping shows the picture centred with the function glyph of each button beside it (front and back
-  views); clicking one opens the function picker, a page of glyphs. Sticks and Triggers use two-thumb ranges,
+  views); clicking one opens the function picker, a page of glyphs. On an Ultimate 2, L4 / R4 / PL / PR also get
+  a "Press several at once" switch there: the marked functions in `ACCENT`, the combination under the grid, OK /
+  Cancel; their labels show up to three functions and a `+N` chip. Sticks and Triggers use two-thumb ranges,
   Vibration a numbered stepped slider, RGB and Motion a rounded panel.
 * **Macros** (second tab, Ultimate 2 only): the Mapping picture 128 px to the right; a click on a button lists the
   macro library beside it ("Create a new macro", the macros with a ••• popup: Activate/Deactivate, Rename, Copy,
@@ -106,6 +108,10 @@ Pillow) the traced vector drawing is used. The renders are never copied into the
 | 2026-12-06 | LED rings drawn as Pillow pictures under invisible Tk arcs (the arcs keep the clicks) | Tk draws thick arcs jagged; the user found them ugly |
 | 2026-12-06 | "Off" / "Desligado" instead of the official "Close" in the effect list | "Close" is a wrong translation in the official app |
 | 2026-12-06 | Profiles ••• menu in the official panel (`widgets.Popup`, its icons); "Move to Profile N" moves (the original is emptied) and "Copy to Profile N" duplicates, macros included; Delete empties the slot after a yes; replacing a custom profile asks first; "Restore defaults" dropped | The user asked for a real move and copy; the official "Move" copies and its "Copy" saves to a PC list this app does not have |
+| 2026-12-06 | Button combos (upstream PR #24) on L4 / R4 / PL / PR of an Ultimate 2: a "Press several at once" switch on the picker, adapted from the official HitBox 2 multiple mapping (switch, OK / Cancel); with it on, a click marks or unmarks (accent glyph and dot), Home, Null and "More functions" are dimmed or hidden, the combination shows under the grid in the protocol's order, OK writes it (blue only with one or more), Cancel or Back drop it; turning the switch off drops the marks; a stored combo opens with the switch on | The PR worked on hardware; the user approved the proposal (mockups over our own pages) |
+| 2026-12-06 | Combo labels: up to three glyphs joined by "+" and a `TILE` chip "+N", growing away from the leader; the Mapping canvases got room for them (`MAP_ROOM`); the Macros tab shows the first glyph and the chip (`CALLOUT_ROOM` 140, short of its list) | A bare "+3" read as a button name; the Macros tab's right labels sit near the window's edge |
+| 2026-12-06 | OK left of Cancel on the combo picker (the mockup had them the other way) | The app's other dialogs (macro name, confirmations) put the confirming button first |
+| 2026-12-06 | A button with a macro keeps showing M1… even when its mapping is a combo | Tested on hardware: the macro replaces the button's mapping, a combo included (`docs/PROTOCOL.md`) |
 
 ## Open questions
 

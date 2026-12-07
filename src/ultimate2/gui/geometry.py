@@ -78,7 +78,9 @@ DETAILS = [((60, 168), (36, 233), (26, 280), (34, 318)), ((380, 168), (404, 233)
            ((84, 306), (118, 250), (136, 240), (304, 240), (322, 250), (356, 306))]
 
 BACK_ROOM = 8                    # Macros tab: its back view drawn this much lower, room for RB's 40 px frame
-CALLOUT_ROOM = 110               # Buttons page: room for the function labels on each side of the drawing
+CALLOUT_ROOM = 140               # Macros tab: room for the function labels (a combo's first glyph and chip) on
+                                 # each side of the drawing, short of its macro list
+MAP_ROOM = 220                   # Mapping page: also room for a combo's row (three glyphs and a chip)
 # the official Mapping page's labels over its front and back renders (the back view shows the shoulders and paddles):
 # button -> (centre of the glyph, leader polyline), in pixels of the official 960x740 render, measured on the official
 # app (horizontal from the label, then 45-degree turns)

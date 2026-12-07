@@ -99,6 +99,63 @@ def test_labels_show_the_function(eapp):
     eapp.v["keys"]["Y"].set("Y")
 
 
+def combo_texts(c, b):
+    return [c.itemcget(i, "text") for i in c.find_withtag(f"combo:{b}") if c.type(i) == "text"]
+
+
+@pytest.mark.parametrize("b", ["P1", "P2"])
+def test_a_combo_label_grows_away_from_its_leader(eapp, b):
+    """A combo: its first three functions joined by "+" and a +N chip, growing away from the leader (each side);
+    the label's box widens with it, hovering whitens it and a single function puts the plain label back."""
+    c, it = eapp.map_canvas, eapp.label_items[b]
+    eapp.v["keys"][b].set("A+B+X+Y+LB")
+    assert combo_texts(c, b) == ["A", "+", "B", "+", "X", "+2"] and c.itemcget(it["text"], "text") == ""
+    x0, _y0, x1, _y1 = c.coords(it["box"])
+    x, k = it["xy"][0], it["size"] / 37 * eapp.s
+    assert (abs(x1 - (x + 12 * k)) < 1 < x - x0) if it["side"] == "e" else (abs(x0 - (x - 12 * k)) < 1 < x1 - x)
+    assert (it["side"] == "e") == (it["line"] and c.coords(it["line"])[0] > x)          # the leader's side
+    fire(eapp, c, f"co:{b}", "<Enter>")
+    first = c.find_withtag(f"combo:{b}")[0]
+    assert c.itemcget(first, "fill") == theme.FG
+    fire(eapp, c, f"co:{b}", "<Leave>")
+    eapp.v["keys"][b].set("A")
+    assert not c.find_withtag(f"combo:{b}") and c.coords(it["box"]) == it["box0"]
+    assert c.itemcget(it["text"], "text") == "A"
+
+
+def test_macros_tab_shows_a_combos_first_function(eapp):
+    """The Macros tab's labels sit near the window's edge: a combo shows its first function and the chip."""
+    c = eapp.macro_canvas
+    eapp.v["keys"]["P4"].set("Up+Down+Left")
+    assert combo_texts(c, "P4") == ["↑", "+2"]
+    eapp.v["keys"]["P4"].set("None")
+
+
+def test_a_macro_label_replaces_a_combo(eapp, monkeypatch):
+    eapp.v["keys"]["P1"].set("A+B")
+    monkeypatch.setattr(type(eapp), "macro_used", lambda self: ({"P1": (0, "x")}, {"x": 1}))
+    eapp.paint_labels()
+    c = eapp.map_canvas
+    assert not c.find_withtag("combo:P1") and c.itemcget(eapp.label_items["P1"]["text"], "text") == "M1"
+
+
+def test_combo_chip_without_pillow(eapp, no_pillow):
+    c = eapp.map_canvas
+    eapp.v["keys"]["P1"].set("A+B+X+Y")
+    kinds = [c.type(i) for i in c.find_withtag("combo:P1")]
+    assert kinds[-2:] == ["polygon", "text"]                     # the chip drawn by the canvas
+
+
+def test_combo_label_with_the_official_glyphs(oapp):
+    a = oapp
+    a.map_view("back")
+    a.v["keys"]["P1"].set("A+B+X+Y")
+    c = a.map_back
+    items = c.find_withtag("combo:P1")
+    assert [c.type(i) for i in items] == ["image", "text", "image", "text", "image", "image", "text"]
+    assert c.itemcget(items[0], "image") == str(a.image("glyph-A-normal", a.label_items["P1"]["size"], ink=True))
+
+
 @pytest.mark.parametrize("kind", [k for _, k in catalog.SECTIONS] + ["settings", "other"])
 def test_icon_kinds(app, kind, scratch):
     cv = tk.Canvas(scratch)
@@ -159,6 +216,17 @@ def test_extras_light_with_the_function_they_output(app):
     assert parts["P3"]["st"] == (theme.ACCENT, theme.ACCENT, theme.BG) and parts["P3"]["glowing"]
     assert parts["P1"]["st"][0] == theme.ACCENT != parts["P1"]["base"][0]
     assert parts["P2"]["st"] == parts["P2"]["base"]
+
+
+def test_a_combo_lights_when_all_its_functions_arrive(app):
+    cv, parts = app.map_canvas, app.map_items
+    app.v["keys"]["P1"].set("A+B")
+    app.pad_down.add("A")
+    app.style(cv, parts, "map", time.time())
+    assert parts["P1"]["st"] == parts["P1"]["base"]
+    app.pad_down.add("B")
+    app.style(cv, parts, "map", time.time())
+    assert parts["P1"]["st"] == (theme.ACCENT, theme.ACCENT, theme.BG)
 
 def test_style_badges_follow_remap(eapp):
     eapp._remapped = {"Y"}

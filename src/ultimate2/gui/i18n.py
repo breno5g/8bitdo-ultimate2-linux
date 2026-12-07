@@ -25,6 +25,8 @@ EN = {
     "Backup": "Backup",
     "Voltar": "Back",
     "Mais funções": "More functions",
+    "Apertar vários ao mesmo tempo": "Press several at once",
+    "Escolha as funções que o botão vai apertar juntas": "Pick the functions the button presses together",
     "Menos funções": "Fewer functions",
     "Perfil {}": "Profile {}",
     "Este perfil está vazio: os valores são os padrões do app. Ele é criado assim que você mudar algo.": "This profile is empty: the values are the app defaults. It is created as soon as you change something.",
