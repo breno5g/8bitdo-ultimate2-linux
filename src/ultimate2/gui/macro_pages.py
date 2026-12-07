@@ -6,7 +6,6 @@ button (written to the controller), renamed, copied or deleted. Clicking a macro
 row of press and release events with the time between them, recording from the controller, Clear and Save. A name page
 asks for new names; dialogs over the dimmed window confirm deletions and report the four-macro limit and failed saves.
 """
-import copy
 import math
 import time
 import tkinter as tk
@@ -204,11 +203,7 @@ class MacroPages:
         """A copy of the record with the open profile's settings (it becomes a custom profile, like any change)."""
         if not self.v["enabled"].get():
             self.v["enabled"].set(True)
-        if self._save_job:                          # written below with everything else
-            self.after_cancel(self._save_job)
-            self._save_job = None
-        self.gather()
-        return copy.deepcopy(self.doc)
+        return self.slot_doc()
 
     def write_macros(self, doc, entries):
         """Write ``entries`` (see :func:`ultimate2.macros.plan`): their steps, then the record, read back."""

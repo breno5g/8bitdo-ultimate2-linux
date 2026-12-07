@@ -315,28 +315,6 @@ def test_profiles_backup_and_restore(eapp, monkeypatch):
     assert calls == ["restore"] and isinstance(backup, widgets.Pill)
 
 
-def test_slot_menu_rename_toggle_and_restore(eapp, monkeypatch):
-    eapp.show("profiles")
-    menus = []
-    monkeypatch.setattr(tk.Menu, "tk_popup", lambda self, x, y: menus.append(self))
-    click(eapp, eapp.slot_menus[2])
-    menu = menus[-1]
-    assert [menu.entrycget(i, "label") for i in range(3)] == ["Renomear", "Ativar", "Restaurar padrões"]
-    menu.invoke(1)                                            # turn slot 3's custom profile on
-    assert eapp.slot == 2 and eapp.v["enabled"].get() and row_text(eapp, 2) == "Perfil 3"
-    menu = eapp.slot_menu(2)
-    assert menu.entrycget(1, "label") == "Desativar"
-    menu.invoke(0)                                            # rename in place
-    entry = eapp.rename_entry
-    entry.delete(0, "end")
-    entry.insert(0, "Racing")
-    click(eapp, entry, "<Return>")
-    assert eapp.rename_entry is None and row_text(eapp, 2) == "Racing"
-    eapp.v["keys"]["A"].set("B")
-    eapp.slot_menu(2).invoke(2)                               # restore its defaults
-    assert eapp.v["keys"]["A"].get() == "A" and "Padrões" in eapp.status.cget("text")
-
-
 def test_slot_label_without_a_config(app):
     doc, app.doc = app.doc, None
     try:

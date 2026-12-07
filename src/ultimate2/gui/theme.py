@@ -15,6 +15,7 @@ ROW_FG, ROW_LINE, ROW_HOVER, DIM, DOTS = "#a2a2a2", "#282828", "#454545", "#7272
 # Macros tab, its name page and its editor (measured on the official app)
 MACRO_DOTS = "#5d5d5d"           # the ••• of a library macro (lighter than the Profiles page's)
 MENU_FG, MENU_HOVER = "#adadad", "#717171"   # the official popup menus: labels and icons; a row under the pointer
+SLOT_MENU_FG, SLOT_LIT = "#d6d6d6", "#464646"   # Profiles page: the ••• menu's labels; the ••• while it is open
 NAME_BTN, NAME_HINT = "#2e2e2e", "#bfbfbf"   # name page: its buttons and the field's line; the field's placeholder
 CARET = "#d9d9d9"                # the name field's caret (official)
 ARC_OFF = "#3a3a3a"              # Triggers page: the part of an arc outside the trigger's range (official)

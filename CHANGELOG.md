@@ -50,6 +50,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   wheel or the bar previews the colour and writes it to the controller on release.
 * Fixed: switching the LED theme twice before the first write finished could leave the controller on the first one.
 * Home: a 12 px gap between the connection icon and the battery, which sat almost against each other.
+* `u2gui` Profiles **•••** menu like the official one: move a profile to another slot (the original is emptied) or
+  copy it there, macros included, rename it, turn it off or delete it (after a confirmation). Replacing a custom
+  profile asks first. "Restore defaults" left the menu: Delete empties the slot.
 
 ## 0.1.0-beta.8 — 2026-10-22
 

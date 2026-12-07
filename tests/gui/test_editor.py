@@ -105,18 +105,6 @@ def test_gather_enabled_slot_keeps_unknown_features_and_gyro_off(mk):
 
 
 # ---------------------------------------------------------------- resets
-def test_reset_slot(mk):
-    a = mk(cfg_with(0))
-    a.doc = None
-    a.reset_slot()                         # doc None: no-op
-    assert "Padrões" not in a.status.cget("text")
-    a = mk(cfg_with(0))
-    a.v["keys"]["A"].set("B")
-    a.reset_slot()
-    assert a.v["keys"]["A"].get() == "A" and a.v["enabled"].get()
-    assert "Padrões" in a.status.cget("text") or "pendentes" in a.status.cget("text")
-
-
 def test_reset_mapping(mk):
     a = mk(cfg_with(0))
     a.doc = None

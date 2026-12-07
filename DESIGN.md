@@ -105,6 +105,7 @@ Pillow) the traced vector drawing is used. The renders are never copied into the
 | 2026-12-06 | A drag on the wheel or the bar previews, the release writes; the panel changes in place during a drag | The user asked for it; rebuilding the panel on every motion made it blink and lost the drag |
 | 2026-12-06 | LED rings drawn as Pillow pictures under invisible Tk arcs (the arcs keep the clicks) | Tk draws thick arcs jagged; the user found them ugly |
 | 2026-12-06 | "Off" / "Desligado" instead of the official "Close" in the effect list | "Close" is a wrong translation in the official app |
+| 2026-12-06 | Profiles ••• menu in the official panel (`widgets.Popup`, its icons); "Move to Profile N" moves (the original is emptied) and "Copy to Profile N" duplicates, macros included; Delete empties the slot after a yes; replacing a custom profile asks first; "Restore defaults" dropped | The user asked for a real move and copy; the official "Move" copies and its "Copy" saves to a PC list this app does not have |
 
 ## Open questions
 

@@ -68,10 +68,11 @@ PICTURES = {
     "macro-delete": "resource/macro/deleteen_normal.png", "macro-delete-enter": "resource/macro/deleteen_enter.png",
     **{f"mode-{m}{st}": f"resource/macro/function/{m}_{st[1:] or 'normal'}.png" for m in ("once", "infinite", "edittime")
        for st in ("", "-enter")},
-    **{f"menu-{k}{st}": f"resource/platform/{k}_{st[1:] or 'normal'}.png" for k in ("rename", "copy", "delete")
+    **{f"menu-{k}{st}": f"resource/platform/{k}_{st[1:] or 'normal'}.png" for k in ("rename", "copy", "delete", "remove")
        for st in ("", "-enter")},
+    **{f"menu-plat-{n}": f"resource/platform/plat_{n}normal.png" for n in (1, 2, 3)},     # "Move to Profile n"
 }
-CACHE_VERSION = 9                # bump when PICTURES grows: older caches are extracted again
+CACHE_VERSION = 10               # bump when PICTURES grows: older caches are extracted again
 # Wine prefixes searched under $HOME (glob patterns ending at the "Program Files" folders)
 PREFIXES = (".wine*/drive_c/Program Files*", ".local/share/wineprefixes/*/drive_c/Program Files*",
             ".local/share/bottles/bottles/*/drive_c/Program Files*",

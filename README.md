@@ -148,9 +148,9 @@ The layout and the flow follow the official app: home → **Profiles** → the s
 
 - **Home**: your controller, live (buttons light up when you press them), with **Profiles** and **Firmware**.
 - **Profiles**: the controller's three profile slots. The blue icon marks the one the controller is using (switch
-  profiles with the controller's profile button). Click a slot to configure it; its **•••** menu renames it, turns
-  its custom profile on or off, or restores its defaults. **Back up / Restore backup** save and restore the whole
-  configuration.
+  profiles with the controller's profile button). Click a slot to configure it; its **•••** menu moves the profile
+  to another slot (the original is emptied) or copies it there, macros included, renames it, turns it off or deletes
+  it. **Back up / Restore backup** save and restore the whole configuration.
 - **Settings of a profile**: tabs **Mapping, Sticks, Triggers, Vibration, RGB, Motion**, with the settings on the
   left and the controller on the right. A banner warns you when you edit a profile that is not active.
   - **Mapping**: the current function of every button beside it (front and back views); click one, or the button

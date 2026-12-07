@@ -36,7 +36,7 @@ escopo (o projeto não implementa no protocolo) · **+** só no `u2gui`.
 | # | Função | Original | Estado |
 |---|---|---|---|
 | P1 | Lista dos 3 slots | ícone do slot a 60 % (azul = em uso), nome ou "Null", hover, clique abre o perfil | = |
-| P2 | Menu ••• | Move to Profile 2/3, Rename, Copy, Deactivate, Delete | F (Renomear, Ativar/Desativar, Restaurar padrões) |
+| P2 | Menu ••• | painel ao lado do •••: Move to Profile 2/3 (copia o perfil e as macros para o outro slot; o original fica), Rename, Copy (salva na Profile List do PC), Deactivate e Delete (limpam o slot; Delete pede confirmação e apaga o arquivo do PC ligado a ele); slot vazio: sem menu | = no visual; V nas ações: "Mover para o Perfil N" leva o perfil e esvazia o original, "Copiar para o Perfil N" duplica (no lugar do Copy para o PC), "Desativar" só desliga o perfil (os ajustes ficam), "Excluir" limpa com confirmação; substituir um perfil em uso pede confirmação; slot vazio: Renomear e Ativar |
 | P3 | Create a new profile / Profile List | perfis salvos no PC | X (no lugar: Fazer backup / Restaurar backup, mesma forma) |
 
 ## Configurações de um perfil

@@ -98,13 +98,20 @@ class Editor:
         s["led_single"] = dict(flag=on, colors=[c[f"single{i}"] for i in range(24)])
         self.doc["slots"][n] = s
 
+    def slot_doc(self):
+        """A copy of the record with the open profile's edits, for a change written at once (no auto-save left)."""
+        if self._save_job:
+            self.after_cancel(self._save_job)
+            self._save_job = None
+        self.gather()
+        return copy.deepcopy(self.doc)
+
+    def empty_slot(self, doc, n):
+        """Slot ``n`` of ``doc`` emptied like the official Delete: the defaults, no name, off (shown as Null)."""
+        config.default_slot(doc, n, "", self.model.layout or None)
+        doc["slots"][n]["flag"] = "off"
+
     # ------------------------------------------------------------ resets
-    def reset_slot(self):
-        if not self.doc:
-            return
-        self.load(self._defaults(self.slot))
-        self.v["enabled"].set(True)
-        self.set_status(_("Padrões restaurados."))
 
     def reset_mapping(self):
         if not self.doc:

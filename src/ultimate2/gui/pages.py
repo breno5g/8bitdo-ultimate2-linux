@@ -2,16 +2,18 @@
 content area at 96 dpi, multiplied by the UI scale; see DESIGN.md and docs/PARIDADE.md): home (controller, Profiles,
 Firmware), Profiles (the three slots), the settings (tab bar, current profile, a settings column and the controller),
 the function picker of the Mapping page, Firmware and the Settings dialog."""
+import copy
 import tkinter as tk
 import webbrowser
 
+from .. import macros
 from . import i18n, theme
 from .catalog import GYRO_KEYS, OFFICIAL_ORDER, PICKER_ORDER, SECTIONS
 from .drawing import rounded, smooth_image
 from .geometry import BACK_ROOM, CALLOUT_ROOM, HEIGHT, WIDTH
 from .i18n import LANGS, _
 from .theme import ACCENT, ACCENT_DEEP, BG, FG, LINE, MUTED, SKINS, SUBTLE, TILE_HI
-from .widgets import Dropdown, Pill, RangeSlider, ScrollColumn, Slider, Toggle, field
+from .widgets import Dropdown, Pill, Popup, RangeSlider, ScrollColumn, Slider, Toggle, field
 
 HELP_URL = "https://github.com/MiguelSanzBr/8bitdo-ultimate2-linux#troubleshooting"
 PAGE_TOP = 170                   # settings pages start under the tab bar and the current profile
@@ -210,17 +212,8 @@ class Pages:
             r.bind("<Leave>", lambda e, r=r: r.itemconfigure("bg", fill=BG))
             m = self.put(tk.Canvas(page, width=int(52 * s), height=int(52 * s), bg=BG, highlightthickness=0,
                                    cursor="hand2"), 712, top)
-            dot = smooth_image(self, ("dot", 6 * s), 6 * s, 6 * s,
-                               lambda d, k: d.ellipse((0, 0, 6 * s * k - 1, 6 * s * k - 1), fill=theme.DOTS))
-            for k in range(3):
-                x = (16 + 11 * k) * s
-                if dot is not None:
-                    m.create_image(x, 26 * s, image=dot)
-                else:
-                    m.create_oval(x - 3 * s, 23 * s, x + 3 * s, 29 * s, fill=theme.DOTS, outline="")
-            m.create_line(0, 51 * s, 52 * s, 51 * s, fill=theme.ROW_LINE)
-            m.bind("<Button-1>", lambda e, i=i, m=m: self.slot_menu(i).tk_popup(m.winfo_rootx() + m.winfo_width(),
-                                                                                 m.winfo_rooty()))
+            self.paint_slot_dots(m, False)
+            m.bind("<Button-1>", lambda e, i=i: self.slot_menu(i))
             self.slot_rows.append(r)
             self.slot_menus.append(m)
         self.rename_entry = None
@@ -266,15 +259,69 @@ class Pages:
             c.create_oval((x - 2.5) * s, (cy - 2.5) * s, (x + 2.5) * s, (cy + 2.5) * s, outline="",
                           fill=(ACCENT if on else FG) if k == i else ("#1d3a48" if on else "#5f5f5f"))
 
+    def paint_slot_dots(self, m, lit):
+        """The ••• of a Profiles row; ``lit`` while its menu is open (the official lighter box, white dots)."""
+        s, ink = self.s, FG if lit else theme.DOTS
+        m.delete("all")
+        if lit:
+            m.create_rectangle(0, 0, 52 * s, 52 * s, fill=theme.SLOT_LIT, outline="")
+        dot = smooth_image(self, ("dot", 6 * s, ink), 6 * s, 6 * s,
+                           lambda d, k: d.ellipse((0, 0, 6 * s * k - 1, 6 * s * k - 1), fill=ink))
+        for k in range(3):
+            x = (16 + 11 * k) * s
+            if dot is not None:
+                m.create_image(x, 26 * s, image=dot)
+            else:
+                m.create_oval(x - 3 * s, 23 * s, x + 3 * s, 29 * s, fill=ink, outline="")
+        if not lit:
+            m.create_line(0, 51 * s, 52 * s, 51 * s, fill=theme.ROW_LINE)
+
     def slot_menu(self, i):
-        """The ••• menu of a slot: rename, turn its custom profile on/off, restore its defaults."""
-        menu = tk.Menu(self, tearoff=0, bg=theme.PANEL, fg=FG, activebackground=TILE_HI, activeforeground=FG,
-                       relief="flat", borderwidth=0, font=theme.px(14))
-        _name, custom = self.slot_label(i)
-        menu.add_command(label=_("Renomear"), command=lambda: self.rename_slot(i))
-        menu.add_command(label=_("Desativar") if custom else _("Ativar"), command=lambda: self.toggle_slot(i))
-        menu.add_command(label=_("Restaurar padrões"), command=lambda: (self.select_slot(i), self.reset_slot()))
-        return menu
+        """The official ••• menu of slot ``i``, beside it: a custom profile moves or copies to another slot (its
+        macros too), is renamed, turned off or deleted; an empty slot (the official shows no menu there) is renamed
+        or turned on."""
+        m, s = self.slot_menus[i], self.s
+        row = lambda label, key, cmd: (label, self.image(key, 18), cmd, self.image(key + "-enter", 18))
+        rename = row(_("Renomear"), "menu-rename", lambda: self.rename_slot(i))
+        if self.slot_label(i)[1]:
+            others = [n for n in range(3) if n != i]
+            rows = [(_("Mover para o Perfil {}").format(n + 1), self.image(f"menu-plat-{n + 1}", 18, trim=True),
+                     lambda n=n: self.copy_slot(i, n, move=True)) for n in others]
+            rows += [row(_("Copiar para o Perfil {}").format(n + 1), "menu-copy", lambda n=n: self.copy_slot(i, n))
+                     for n in others]
+            rows += [rename, row(_("Desativar"), "menu-remove", lambda: self.toggle_slot(i)),
+                     row(_("Excluir"), "menu-delete", lambda: self.delete_slot(i))]
+        else:
+            rows = [rename, (_("Ativar"), self.image("tile-profiles", 18), lambda: self.toggle_slot(i))]
+        self.paint_slot_dots(m, True)
+        self.popup = Popup(self, s, rows, m.winfo_rootx() + m.winfo_width() + round(12 * s),
+                           m.winfo_rooty() + round(2 * s), 220, BG, row=42, pad=4, fg=theme.SLOT_MENU_FG,
+                           on_close=lambda: self.paint_slot_dots(m, False))
+
+    def copy_slot(self, src, dst, move=False):
+        """Profile ``src`` copied over profile ``dst``, its macros too; ``move`` empties ``src`` afterwards. A custom
+        profile in ``dst`` is replaced only after a yes."""
+        def go():
+            doc = self.slot_doc()
+            copies = [(src, dst, i, min(r["max_steps"], macros.MAX_STEPS) * macros.STEP.size)
+                      for s, i, r in macros.present(doc) if s == src] if self.model.macro_steps else []
+            doc["slots"][dst] = copy.deepcopy(doc["slots"][src])
+            if move:
+                self.empty_slot(doc, src)
+            self.write_record(doc, copies)
+        if self.slot_label(dst)[1]:
+            self.macro_dialog(_("Substituir o Perfil {} pelo Perfil {}?").format(dst + 1, src + 1),
+                              [(_("Sim"), go), (_("Cancelar"), None)])
+        else:
+            go()
+
+    def delete_slot(self, i):
+        """Empty slot ``i`` (Null, like the official Delete), after a yes."""
+        def go():
+            doc = self.slot_doc()
+            self.empty_slot(doc, i)
+            self.write_record(doc)
+        self.macro_dialog(_("Excluir este perfil?"), [(_("Sim"), go), (_("Cancelar"), None)])
 
     def open_slot(self, i):
         self.select_slot(i)

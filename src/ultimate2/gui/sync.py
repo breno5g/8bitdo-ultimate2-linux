@@ -175,6 +175,38 @@ class DeviceSync:
             self.set_status(_("✓ Salvo no controle ({} bytes).").format(span[1] - span[0]))
         self.run(_("Salvando no controle…"), job, done)
 
+    def write_record(self, doc, copies=()):
+        """Write the whole record ``doc`` (a profile moved, copied or deleted) and show it. First ``copies``:
+        ``(from slot, to slot, macro, size)`` of macro steps copied on the controller (the Ultimate 2 keeps them
+        apart from the record)."""
+        if self.readonly:
+            self.set_status(_("Somente leitura no Bluetooth: ligue o cabo USB (chave em D) para mudar."), True)
+            return
+        if self.busy:
+            self.after(300, lambda: self.write_record(doc, copies))
+            return
+        layout = self.model.layout or None
+        new = config.encode(doc, self.base, layout)[0]
+        mode, failed = doc["gamepad_mode"], _("verificação falhou: o controle não guardou o que foi enviado")
+
+        def job(dev):
+            for src, dst, i, size in copies:
+                data = dev.read_macro(mode, src, i, size)
+                dev.write_macro(mode, dst, i, data)
+                if dev.read_macro(mode, dst, i, size) != data:
+                    raise IOError(failed)
+            dev.write_config(new)
+            if not config.same(new, dev.read_config(), layout):
+                raise IOError(failed)
+
+        def done(_r):
+            self.base, self.doc = new, config.decode(new, layout)
+            self.keep_d(new)
+            self.load()
+            self.refresh_slots()
+            self.set_status(_("✓ Salvo no controle."))
+        self.run(_("Salvando no controle…"), job, done)
+
     # ------------------------------------------------------------ live state
     def poll(self):
         """Follow the controller's active profile (the user switches it with the profile button)."""

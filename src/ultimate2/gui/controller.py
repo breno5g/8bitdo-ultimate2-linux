@@ -63,24 +63,27 @@ class ControllerView:
             self.vibration_overlay(c)
         return parts
 
-    def image(self, key, h, opacity=1.0):
+    def image(self, key, h, opacity=1.0, trim=False):
         """Official icon ``key`` (:mod:`ultimate2.gui.official`) ``h`` logical pixels tall, its proportions kept,
-        drawn at ``opacity`` (PhotoImage, cached), or None when the official app or Pillow is missing."""
+        drawn at ``opacity`` (PhotoImage, cached), or None when the official app or Pillow is missing. ``trim`` drops
+        the picture's transparent margin first."""
         path = self.pictures.get(key)
         if path is None:
             return None
-        if (key, h, opacity) not in self._photos:
+        if (key, h, opacity, trim) not in self._photos:
             try:
                 from PIL import Image, ImageTk
                 im = Image.open(path).convert("RGBA")
             except (ImportError, OSError):
                 return None
+            if trim:
+                im = im.crop(im.getchannel("A").getbbox())
             px = max(1, round(h * self.s))
             im = im.resize((max(1, round(im.width * px / im.height)), px), Image.LANCZOS)
             if opacity < 1:
                 im.putalpha(im.getchannel("A").point(lambda a: round(a * opacity)))
-            self._photos[(key, h, opacity)] = ImageTk.PhotoImage(im, master=self)
-        return self._photos[(key, h, opacity)]
+            self._photos[(key, h, opacity, trim)] = ImageTk.PhotoImage(im, master=self)
+        return self._photos[(key, h, opacity, trim)]
 
     def glyph_image(self, fn, state, h):
         """The official glyph of function ``fn`` in ``state`` (normal, enter or selection), or None."""
