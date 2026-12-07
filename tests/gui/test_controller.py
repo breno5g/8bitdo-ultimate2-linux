@@ -154,6 +154,25 @@ def test_combo_label_with_the_official_glyphs(oapp):
     items = c.find_withtag("combo:P1")
     assert [c.type(i) for i in items] == ["image", "text", "image", "text", "image", "image", "text"]
     assert c.itemcget(items[0], "image") == str(a.image("glyph-A-normal", a.label_items["P1"]["size"], ink=True))
+    fire(a, c, "co:P1", "<Enter>")                               # hovered: the white glyphs, on the same items
+    assert c.find_withtag("combo:P1") == items
+    assert c.itemcget(items[0], "image") == str(a.image("glyph-A-enter", a.label_items["P1"]["size"], ink=True))
+    fire(a, c, "co:P1", "<Leave>")
+
+
+def test_repainting_a_combo_keeps_its_items(eapp):
+    """New items under the pointer made Tk send Leave and Enter, which repainted them again: a loop that froze the
+    window once a combo label was hovered. An unchanged combo is recoloured in place; another one is drawn anew."""
+    c = eapp.map_canvas
+    eapp.v["keys"]["P1"].set("A+B")
+    items = c.find_withtag("combo:P1")
+    fire(eapp, c, "co:P1", "<Enter>")
+    assert c.find_withtag("combo:P1") == items and c.itemcget(items[0], "fill") == theme.FG
+    fire(eapp, c, "co:P1", "<Leave>")
+    assert c.find_withtag("combo:P1") == items and c.itemcget(items[0], "fill") == theme.GLYPH
+    eapp.v["keys"]["P1"].set("A+X")
+    assert c.find_withtag("combo:P1") != items and combo_texts(c, "P1") == ["A", "+", "X"]
+    eapp.v["keys"]["P1"].set("None")
 
 
 @pytest.mark.parametrize("kind", [k for _, k in catalog.SECTIONS] + ["settings", "other"])

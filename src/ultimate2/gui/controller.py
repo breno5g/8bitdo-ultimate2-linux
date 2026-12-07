@@ -428,9 +428,8 @@ class ControllerView:
                 c = it["canvas"]
                 c.itemconfigure(it["sel"], outline=FG if macro and b == self.macro_key else "")
                 x, y = it["xy"]
-                c.delete(f"combo:{b}")                      # a combo drawn before, and its wider box
-                c.coords(it["box"], *it["box0"])
                 if b in used:                               # M1 sits a little lower than a glyph, like the official
+                    self.drop_combo(b, it)
                     c.itemconfigure(it["icon"], state="hidden")
                     c.itemconfigure(it["text"], text=f"M{numbers[used[b][1]]}", fill=ACCENT,
                                       font=theme.px(25, family=theme.NARROW))
@@ -450,14 +449,27 @@ class ControllerView:
         fn, c = self.v["keys"][b].get(), it["canvas"]
         state = "enter" if chosen or it["hover"] else "normal"
         if "+" in fn:
-            parts, (x, y), k = fn.split("+"), it["xy"], it["size"] / 37 * self.s
             c.itemconfigure(it["icon"], state="hidden")
             c.itemconfigure(it["text"], text="")
+            combo = it.get("combo")
+            if combo and combo["key"] == (fn, most):
+                # the same combo: recoloured in place. New items under the pointer would make Tk send Leave and
+                # Enter, which repaint them again: a loop that froze the window
+                for f, item, kind in combo["glyphs"]:
+                    if kind == "img":
+                        c.itemconfigure(item, image=self.glyph_ink(f, state, it["size"]))
+                    else:
+                        c.itemconfigure(item, fill=FG if state == "enter" else theme.GLYPH)
+                return
+            self.drop_combo(b, it)
+            parts, (x, y), k = fn.split("+"), it["xy"], it["size"] / 37 * self.s
             edge = x + 12 * k if it["side"] == "e" else x - 12 * k      # about where a lone glyph's ink ends
-            x0, x1 = self.glyph_row(c, edge, y, parts[:most], it["size"], state, it["side"], len(parts) - most,
-                                    tags=(f"co:{b}", "callout", f"combo:{b}"))
+            x0, x1, glyphs = self.glyph_row(c, edge, y, parts[:most], it["size"], state, it["side"], len(parts) - most,
+                                            tags=(f"co:{b}", "callout", f"combo:{b}"))
+            it["combo"] = dict(key=(fn, most), glyphs=glyphs)
             c.coords(it["box"], x0, it["box0"][1], x1, it["box0"][3])
             return
+        self.drop_combo(b, it)
         img = self.glyph_image(fn, state, it["size"])
         if img is not None:
             c.itemconfigure(it["icon"], image=img, state="normal")
@@ -466,29 +478,41 @@ class ControllerView:
             c.itemconfigure(it["icon"], state="hidden")
             c.itemconfigure(it["text"], text=self.glyph(fn), fill=FG if it["hover"] or chosen else theme.GLYPH)
 
+    def drop_combo(self, b, it):
+        """Remove the combo row drawn for label ``b``, if any, and give the label its own box back."""
+        if it.get("combo"):
+            it["canvas"].delete(f"combo:{b}")
+            it["canvas"].coords(it["box"], *it["box0"])
+            it["combo"] = None
+
+    def glyph_ink(self, fn, state, h):
+        """The official glyph of ``fn`` in ``state`` without its margin, at the scale of its ``h`` px frame."""
+        return self.image(f"glyph-{fn}-{state}", h, ink=True) or self.image(f"glyph-{fn}-normal", h, ink=True)
+
     def glyph_row(self, c, x, y, fns, h, state, anchor, extra=0, tags=()):
         """The official glyphs of ``fns`` (their ``h`` px frame, so their scale is kept; their short names without
         the official app) in a row on ``c``, each as wide as its ink and joined by "+", then a "+N" chip when
-        ``extra`` > 0. ``anchor``: "w", "e" or "center" on ``(x, y)``. Returns the row's left and right ends."""
+        ``extra`` > 0. ``anchor``: "w", "e" or "center" on ``(x, y)``. Returns the row's left and right ends and
+        ``[(function, item, "img" | "name")]``, to recolour the glyphs in place."""
         colour = {"normal": theme.GLYPH, "enter": FG, "selection": ACCENT}[state]
         plus, chip, name = theme.px(round(h * .35), "bold"), theme.px(round(h * .27), "bold"), theme.font(13, "bold")
         gap, ch = .17 * h * self.s, .45 * h * self.s           # around "+"; the chip's height
 
         def width(text, font):
             return tkfont.Font(root=c, font=font).measure(text)
-        pieces = []                                            # (kind, value, width)
+        pieces = []                                            # (kind, value, width, function)
         for i, fn in enumerate(fns):
             if i:
-                pieces.append(("plus", "+", width("+", plus) + 2 * gap))
-            img, label = self.image(f"glyph-{fn}-{state}", h, ink=True), self.glyph(fn)
-            pieces.append(("img", img, img.width()) if img is not None else ("name", label, width(label, name)))
+                pieces.append(("plus", "+", width("+", plus) + 2 * gap, None))
+            img, label = self.glyph_ink(fn, state, h), self.glyph(fn)
+            pieces.append(("img", img, img.width(), fn) if img is not None else ("name", label, width(label, name), fn))
         if extra > 0:
-            pieces.append(("chip", f"+{extra}", width(f"+{extra}", chip) + ch + gap))
-        left = x - {"w": 0, "e": 1, "center": .5}[anchor] * sum(w for *_k, w in pieces)
-        at = left
-        for kind, value, w in pieces:
+            pieces.append(("chip", f"+{extra}", width(f"+{extra}", chip) + ch + gap, None))
+        left = x - {"w": 0, "e": 1, "center": .5}[anchor] * sum(p[2] for p in pieces)
+        at, glyphs = left, []
+        for kind, value, w, fn in pieces:
             if kind == "img":
-                c.create_image(at + w / 2, y, image=value, tags=tags)
+                glyphs.append((fn, c.create_image(at + w / 2, y, image=value, tags=tags), kind))
             elif kind == "chip":                               # a TILE pill after a gap, its count in SUBTLE
                 x0, x1 = at + gap, at + w
                 pill = smooth_image(self, ("chip", x1 - x0, ch), x1 - x0, ch,
@@ -500,10 +524,12 @@ class ControllerView:
                     rounded(c, x0, y - ch / 2, x1, y + ch / 2, ch / 2, fill=theme.TILE, outline="", tags=tags)
                 c.create_text((x0 + x1) / 2, y, text=value, fill=theme.SUBTLE, font=chip, tags=tags)
             else:
-                c.create_text(at + w / 2, y, text=value, fill=theme.GLYPH if kind == "plus" else colour,
-                              font=plus if kind == "plus" else name, tags=tags)
+                item = c.create_text(at + w / 2, y, text=value, fill=theme.GLYPH if kind == "plus" else colour,
+                                     font=plus if kind == "plus" else name, tags=tags)
+                if kind == "name":
+                    glyphs.append((fn, item, kind))
             at += w
-        return left, at
+        return left, at, glyphs
 
     def disk(self, r, rim=False):
         """Translucent, antialiased disk of radius ``r`` pixels; ``rim`` adds the official app's white edge (Pillow is
